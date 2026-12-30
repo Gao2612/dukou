@@ -30,7 +30,7 @@ public partial class Shell:Window {
  readonly List<Item> items=new();
  readonly Forms.NotifyIcon tray=new(){Text="渡口 · 应用网络管理",Icon=System.Drawing.SystemIcons.Shield};
  readonly DispatcherTimer timer=new(){Interval=TimeSpan.FromSeconds(Core.Settings.IntervalSeconds)};
- bool busy,applying,regionReady;int bad;string previous="";string lastCheck="";
+ bool busy,applying,regionReady,resumeAsked;int bad;string previous="";string lastCheck="";
  RuleInfo[] rules;Dictionary<string,RuleInfo> ruleByKey=new();
  UndoInfo lastUndo;
  class UndoInfo{public string File;public int Mode;public bool ExitOnFault;public long ExpiresAt;}
@@ -44,11 +44,14 @@ public partial class Shell:Window {
    if(a.Contains("--status"))return StatusCli();
    if(a.Contains("--test")){
     var t=new Shell();string one=Core.Settings.ActiveRegion;string other=Core.Settings.ExpectedRegions.FirstOrDefault(x=>x!=one)??"US";
-    if(!Ready(one,"Mihomo v1",true)||Ready(other,"Mihomo v1",true)||Ready(one,"接口不可用",true)||Ready(one,"Mihomo v1",false))return 9;for(int j=0;j<3;j++){t.Mode.SelectedIndex=j;if(!((ComboBoxItem)t.Mode.SelectedItem).Content.ToString().Contains("（")||string.IsNullOrEmpty(t.Help.Text))return 8;}if(a.Contains("--claude"))t.ToClaude(null,null);var panel=(FrameworkElement)t.Content;panel.Measure(new Size(1010,666));panel.Arrange(new Rect(0,0,1010,666));panel.UpdateLayout();
+    if(!Ready(one,"Mihomo v1",true)||Ready(other,"Mihomo v1",true)||Ready(one,"接口不可用",true)||Ready(one,"Mihomo v1",false))return 9;
+    if(!Core.RegionOk(Core.JoinRegions(one,one))||Core.RegionOk(Core.JoinRegions(one,""))||Core.RegionOk(Core.JoinRegions("",one))||Core.RegionOk(Core.JoinRegions(one,other))||Core.RegionOk(Core.JoinRegions("","")))return 9;
+    if(Core.Expired(0)||Core.Expired(-Core.Boot)||Core.Expired(-Core.Boot+TimeSpan.TicksPerSecond*5)||!Core.Expired(-Core.Boot+TimeSpan.TicksPerMinute*5))return 7;
+    for(int j=0;j<3;j++){t.Mode.SelectedIndex=j;if(!((ComboBoxItem)t.Mode.SelectedItem).Content.ToString().Contains("（")||string.IsNullOrEmpty(t.Help.Text))return 8;}if(a.Contains("--claude"))t.ToClaude(null,null);var panel=(FrameworkElement)t.Content;panel.Measure(new Size(1010,666));panel.Arrange(new Rect(0,0,1010,666));panel.UpdateLayout();
     var b=new System.Windows.Media.Imaging.RenderTargetBitmap(1010,666,96,96,PixelFormats.Pbgra32);b.Render(panel);var e=new System.Windows.Media.Imaging.PngBitmapEncoder();e.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b));using(var o=File.Create(Path.Combine(Core.Root,"preview.png")))e.Save(o);
     int count=0;foreach(var f in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"*.lnk"))try{Core.Resolve(f);count++;}catch{}
     var rr=Core.ReadRules();
-    File.WriteAllText(Path.Combine(Core.Root,"test.txt"),count+" links / "+Task.Run(Core.Region).Result+" / "+Task.Run(Core.Version).Result+" / dry "+Core.Set(Path.Combine(AppContext.BaseDirectory,"Dukou.exe"),1,true)+" / active "+Core.Settings.ActiveRegion+" / regions "+string.Join(",",Core.Settings.ExpectedRegions)+" / port "+Core.Settings.ProxyPort+" / dukou-rules "+(rr==null?"unreadable":rr.Length.ToString()));t.tray.Dispose();return 0;}
+    File.WriteAllText(Path.Combine(Core.Root,"test.txt"),count+" links / "+Task.Run(()=>Core.Region()).Result+" / "+Task.Run(Core.Version).Result+" / dry "+Core.Set(Path.Combine(AppContext.BaseDirectory,"Dukou.exe"),1,true)+" / active "+Core.Settings.ActiveRegion+" / regions "+string.Join(",",Core.Settings.ExpectedRegions)+" / port "+Core.Settings.ProxyPort+" / dukou-rules "+(rr==null?"unreadable":rr.Length.ToString()));t.tray.Dispose();return 0;}
    using var mutex=new Mutex(true,@"Local\DukouMain",out bool first);
    if(!first){EventWaitHandle.OpenExisting(@"Local\DukouShow").Set();return 0;}
    using var show=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\DukouShow");
@@ -57,14 +60,12 @@ public partial class Shell:Window {
   }catch(Exception ex){File.AppendAllText(Core.Log,DateTime.Now+" "+ex.Message+Environment.NewLine);if(a.Length==0)MessageBox.Show(ex.Message,"渡口");return 10;}
  }
  static int StatusCli(){
-  var o=new Dictionary<string,object>{["settings"]=Core.Settings,["region"]=Task.Run(Core.Region).Result,["core"]=Task.Run(Core.Version).Result,["rules"]=Core.ReadRules()};
+  var o=new Dictionary<string,object>{["settings"]=Core.Settings,["region"]=Task.Run(()=>Core.Region()).Result,["core"]=Task.Run(Core.Version).Result,["rules"]=Core.ReadRules()};
   File.WriteAllText(Path.Combine(Core.Root,"status.json"),JsonSerializer.Serialize(o,new JsonSerializerOptions{WriteIndented=true,Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping}));
   return 0;
  }
  static string PathOf(Process p){try{return p.MainModule?.FileName;}catch{return null;}finally{p.Dispose();}}
- static long BootTicks()=>DateTime.Now.Ticks-Environment.TickCount64*10000L;
- static long ComputeExpiry(int idx){switch(idx){case 1:return DateTime.Now.AddMinutes(30).Ticks;case 2:return DateTime.Now.AddMinutes(60).Ticks;case 3:return -BootTicks();default:return 0;}}
- static bool Expired(long e){if(e==0)return false;if(e>0)return DateTime.Now.Ticks>=e;return BootTicks()!=-e;}
+ static long ComputeExpiry(int idx){switch(idx){case 1:return DateTime.Now.AddMinutes(30).Ticks;case 2:return DateTime.Now.AddMinutes(60).Ticks;case 3:return -Core.Boot;default:return 0;}}
  static string ExpiryText(long e){if(e==0)return "永久";if(e<0)return "本次开机内有效";var left=TimeSpan.FromTicks(e-DateTime.Now.Ticks);return left.TotalSeconds<=0?"已到期":(left.TotalMinutes>=1?((int)left.TotalMinutes+" 分钟后恢复"):((int)left.TotalSeconds+" 秒后恢复"));}
  static string ExpiryTextLong(long e){if(e==0)return "永久生效";if(e<0)return "本次开机内有效，重启后恢复";return "至 "+new DateTime(e).ToString("HH:mm")+"（"+ExpiryText(e)+"）";}
  public Shell(){
@@ -102,8 +103,7 @@ public partial class Shell:Window {
  }
  void ApplyPauseUi(){
   var until=Core.Settings.PauseUntil;
-  if(until>0&&DateTime.Now.Ticks>=until){Core.Settings.PauseUntil=0;Core.SaveSettings();until=0;}
-  PauseState.Text=until>0?("已暂停全部限制 · 至 "+new DateTime(until).ToString("HH:mm")+" 自动恢复"):"";
+  PauseState.Text=until<=0?"":(DateTime.Now.Ticks>=until?"暂停已到点，限制还没恢复，请点「恢复限制」":"已暂停全部限制 · 至 "+new DateTime(until).ToString("HH:mm")+" 自动恢复");
  }
  async void Pause15(object o,RoutedEventArgs e)=>await Pause(15);
  async void Pause30(object o,RoutedEventArgs e)=>await Pause(30);
@@ -112,7 +112,7 @@ public partial class Shell:Window {
   try{
    var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--pauseall");
    using var child=Process.Start(p);await child.WaitForExitAsync();if(child.ExitCode!=0)throw new Exception("未能暂停，错误码 "+child.ExitCode);
-   Core.Settings.PauseUntil=DateTime.Now.AddMinutes(minutes).Ticks;Core.SaveSettings();ApplyPauseUi();Note("已暂停全部限制 · "+minutes+" 分钟");
+   Core.Settings.PauseUntil=DateTime.Now.AddMinutes(minutes).Ticks;resumeAsked=false;Core.SaveSettings();ApplyPauseUi();Note("已暂停全部限制 · "+minutes+" 分钟");
    RefreshAudit();
   }catch(Exception ex){Result.Text=ex.Message;}
  }
@@ -122,7 +122,11 @@ public partial class Shell:Window {
    var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--restoreall");
    using var child=Process.Start(p);await child.WaitForExitAsync();if(child.ExitCode!=0)throw new Exception("未能恢复，错误码 "+child.ExitCode);
    Core.Settings.PauseUntil=0;Core.SaveSettings();ApplyPauseUi();Note(manual?"已恢复全部限制":"暂停到期 · 已自动恢复限制");RefreshAudit();
-  }catch(Exception ex){if(manual)Result.Text=ex.Message;}
+  }catch(Exception ex){
+   ApplyPauseUi();
+   if(manual){Result.Text=ex.Message;return;}
+   Note("暂停到期 · 未能自动恢复限制："+ex.Message);tray.ShowBalloonTip(4000,"渡口","暂停已到点，但限制还没恢复。请打开渡口点「恢复限制」。",Forms.ToolTipIcon.Warning);
+  }
  }
  void Changed(object o,EventArgs e)=>Dispatcher.BeginInvoke(new Action(()=>{Note("网卡地址变化，复查出口");Refresh(null,null);}));
  void Restore(){Show();WindowState=WindowState.Normal;Activate();}
@@ -235,13 +239,14 @@ public partial class Shell:Window {
  async void Refresh(object o,EventArgs e)=>await Check();
  async Task Check(){
  if(busy)return;busy=true;try{
-  if(Core.Settings.PauseUntil>0&&DateTime.Now.Ticks>=Core.Settings.PauseUntil){Core.Settings.PauseUntil=0;Core.SaveSettings();ApplyPauseUi();await Resume(false);}
-  var expiring=items.Where(x=>x.Mode!=0&&Expired(x.ExpiresAt)).ToArray();
+  // 暂停记录只在恢复成功后清除（见 Resume）。自动恢复每次运行只请求一次管理员权限，没成就等用户点「恢复限制」或下次打开。
+  if(Core.Settings.PauseUntil>0&&DateTime.Now.Ticks>=Core.Settings.PauseUntil&&!resumeAsked){resumeAsked=true;await Resume(false);}
+  var expiring=items.Where(x=>x.Mode!=0&&Core.Expired(x.ExpiresAt)).ToArray();
   foreach(var it in expiring){
    try{var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--rule");p.ArgumentList.Add(it.File);p.ArgumentList.Add("0");using var ch=Process.Start(p);await ch.WaitForExitAsync();if(ch.ExitCode==0){it.Mode=0;it.ExitOnFault=false;it.ExpiresAt=0;Note(it.Name+" · 临时规则到期，已恢复跟随系统");}}catch{}
   }
   if(expiring.Length>0){Save();UpdateList(Current);}
-  var t=Task.Run(Core.Version);var region=await Task.Run(Core.Region);var core=await t;SetChecks(region,core);bool ok=Core.RegionOk(region);lastCheck=DateTime.Now.ToString("HH:mm:ss");
+  var t=Task.Run(Core.Version);var region=await Task.Run(()=>Core.Region());var core=await t;SetChecks(region,core);bool ok=Core.RegionOk(region);lastCheck=DateTime.Now.ToString("HH:mm:ss");
   Health.Text=ok?"●  "+Core.ActiveName+"出口可达":"●  出口 · "+region;Health.Foreground=ok?Brushes.SeaGreen:Brushes.DarkOrange;Detail.Text=Core.ProxyAddress+"    ·    "+core;Foot.Text=$"{DateTime.Now:HH:mm:ss}   ·   {Core.Adapter()}   ·   允许 {Core.ActiveName} · {Core.ProxyAddress} · 每 {Core.Settings.IntervalSeconds} 秒";RefreshAudit();
   if(previous!=region){Note("代理出口 · "+region);previous=region;}
   bad=ok?0:bad+1;if(bad==2&&!applying){tray.ShowBalloonTip(4000,"渡口","连续两次未确认"+Core.ActiveName+"出口，请检查代理。",Forms.ToolTipIcon.Warning);
