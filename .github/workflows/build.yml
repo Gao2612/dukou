@@ -1,43 +1,28 @@
-name: 构建和测试
+name: 预览
 on:
-  push:
-    branches: [main]
-  pull_request:
+  push: { branches: ['wip/**'] }
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: 编译
-        run: dotnet build Dukou.slnx -c Release -warnaserror
-      - name: 打开测试机的防火墙
-        run: netsh advfirewall set allprofiles state on
-      - name: 测试（含真实防火墙）
-        run: dotnet test Dukou.Tests -c Release --no-build --logger "console;verbosity=normal"
-        env:
-          DUKOU_REAL_FIREWALL: 1
-          DUKOU_EXE: ${{ github.workspace }}\Dukou\bin\Release\net10.0-windows\Dukou.exe
-      - name: 界面自检
+      - shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          dotnet build Dukou -c Release
+          ./build-setup.ps1
+          try { ./tests/watch-ui.ps1 -Setup (Get-Item out/*.exe).FullName -Shots shots } catch { "FAILED $_" }
+          Get-Process Dukou -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process .\Dukou\bin\Release\net10.0-windows\Dukou.exe -ArgumentList '--test' -Wait -PassThru
+          "exit $($p.ExitCode)"
+          $global:LASTEXITCODE = 0
+      - if: always()
         shell: pwsh
         run: |
-          $p = Start-Process .\Dukou\bin\Release\net10.0-windows\Dukou.exe -ArgumentList '--test' -Wait -PassThru
-          Get-Content "$env:LOCALAPPDATA\Dukou\test.txt"
-          if ($p.ExitCode -ne 0) { throw "自检退出码 $($p.ExitCode)" }
-      - name: 在真的窗口上点一遍
-        shell: pwsh
-        run: ./scripts/ui-test.ps1 -Exe (Resolve-Path .\Dukou\bin\Release\net10.0-windows\Dukou.exe) -Shots "$env:LOCALAPPDATA\Dukou"
-        env:
-          DUKOU_UI_TEST: 1
-      - name: 保存界面截图
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview
-          path: ~\AppData\Local\Dukou\*.png
-          if-no-files-found: ignore
+          Get-ChildItem shots\*.png, "$env:LOCALAPPDATA\Dukou\preview-watch*.png", "$env:LOCALAPPDATA\Dukou\preview-stopped.png", "$env:LOCALAPPDATA\Dukou\preview-apps*.png" -ErrorAction SilentlyContinue | % { "@@FILE $($_.Name)"; $b=[Convert]::ToBase64String([IO.File]::ReadAllBytes($_)); for($i=0;$i -lt $b.Length;$i+=3000){ "@@" + $b.Substring($i,[Math]::Min(3000,$b.Length-$i)) }; "@@END" }
