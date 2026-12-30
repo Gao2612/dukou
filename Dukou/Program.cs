@@ -86,6 +86,7 @@ static class Program
                 e.Handled = app.MainWindow is { IsLoaded: true };
             };
             var window = new Shell(guard);
+            app.SessionEnding += (_, _) => window.LeaveQuietly();
             ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.Dispatcher.BeginInvoke(new Action(window.Restore)), null, -1, false);
             return app.Run(window);
         }

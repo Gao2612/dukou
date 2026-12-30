@@ -66,6 +66,9 @@ public partial class Shell : Window, IDisposable
         await Check();
     }
 
+    /// <summary>关机、注销时不弹确认，免得把关机拦住。</summary>
+    public void LeaveQuietly() => leaving = true;
+
     async void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
     {
         if (leaving) return;

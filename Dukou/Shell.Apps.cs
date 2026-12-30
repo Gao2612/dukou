@@ -24,6 +24,7 @@ public partial class Shell
 
     public void FillList(AppRule select)
     {
+        Icons.RetryMissing();
         filling = true;
         rows = guard.Items.Where(x => x.File.Contains(Filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)).Select(x => new Row(x, Paint)).ToArray();
         Rows.ItemsSource = rows;
