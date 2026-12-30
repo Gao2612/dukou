@@ -17,6 +17,7 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Top">
           <RadioButton x:Name="NavApps" Style="{StaticResource Nav}" Tag="{StaticResource IconApps}" Checked="Navigate" ToolTip="Ctrl+1">应用</RadioButton>
+          <RadioButton x:Name="NavEntry" Style="{StaticResource Nav}" Tag="{StaticResource IconEntry}" Checked="Navigate">专用线路</RadioButton>
           <RadioButton x:Name="NavClaude" Style="{StaticResource Nav}" Tag="{StaticResource IconPlay}" Checked="Navigate">Claude</RadioButton>
           <RadioButton x:Name="NavLog" Style="{StaticResource Nav}" Tag="{StaticResource IconLog}" Checked="Navigate">活动</RadioButton>
         </StackPanel>
@@ -103,6 +104,8 @@
               <TextBlock x:Name="ModeHelp" Style="{StaticResource Note}" MinHeight="40"/>
               <Border Style="{StaticResource GroupBox}" Margin="0,10,0,0">
                 <StackPanel>
+                  <CheckBox x:Name="EntrySwitch" Style="{StaticResource SwitchRow}" MinHeight="56" Click="EntrySwitched">走专用线路</CheckBox>
+                  <Border Style="{StaticResource Rule}"/>
                   <CheckBox x:Name="ExitSwitch" Style="{StaticResource SwitchRow}" MinHeight="56" Tag="连续两次异常才会请求，不强制结束" Click="OptionChanged">出口异常时请它退出</CheckBox>
                   <Border Style="{StaticResource Rule}"/>
                   <DockPanel Height="46">
@@ -122,6 +125,48 @@
             </StackPanel>
           </ScrollViewer>
         </Border>
+      </Grid>
+
+      <!-- 专用线路 -->
+      <Grid x:Name="EntryPage" Grid.Row="3" Visibility="Collapsed">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="16"/><RowDefinition/></Grid.RowDefinitions>
+        <Border Style="{StaticResource CardBox}" Padding="16,28,16,24">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="150"/></Grid.ColumnDefinitions>
+            <Line x:Name="Leg1" Grid.Column="1" Style="{StaticResource Leg}"/><Line x:Name="Leg2" Grid.Column="3" Style="{StaticResource Leg}"/><Line x:Name="Leg3" Grid.Column="5" Style="{StaticResource Leg}"/>
+            <Border x:Name="LegCut" Grid.Column="3" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Top" Margin="0,14,0,0" Background="{DynamicResource WarnTint}"><Path Data="M0,0l8,8 M8,0l-8,8" Stroke="{DynamicResource Warn}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+            <StackPanel><ContentControl x:Name="StopIcon1" Width="52" Height="52" ContentTemplate="{StaticResource AppIcon}" Focusable="False"/><TextBlock x:Name="StopName1" Style="{StaticResource StopName}"/><TextBlock x:Name="StopNote1" Style="{StaticResource StopNote}"/></StackPanel>
+            <StackPanel Grid.Column="2"><Border x:Name="StopBox2" Style="{StaticResource StopBox}"><Path x:Name="StopMark2" Data="{StaticResource IconMark}" Style="{StaticResource StopMark}"/></Border><TextBlock Style="{StaticResource StopName}">渡口入口</TextBlock><TextBlock x:Name="StopNote2" Style="{StaticResource StopNote}"/></StackPanel>
+            <StackPanel Grid.Column="4"><Border x:Name="StopBox3" Style="{StaticResource StopBox}"><Path x:Name="StopMark3" Data="{StaticResource IconApps}" Style="{StaticResource StopMark}"/></Border><TextBlock x:Name="StopName3" Style="{StaticResource StopName}"/><TextBlock x:Name="StopNote3" Style="{StaticResource StopNote}"/></StackPanel>
+            <StackPanel Grid.Column="6"><Border x:Name="StopBox4" Style="{StaticResource StopBox}"><Path x:Name="StopMark4" Data="{StaticResource IconPin}" Style="{StaticResource StopMark}"/></Border><TextBlock Style="{StaticResource StopName}">出口</TextBlock><TextBlock x:Name="StopNote4" Style="{StaticResource StopNote}"/></StackPanel>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="11*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="9*"/></Grid.ColumnDefinitions>
+          <Border Style="{StaticResource CardBox}" Padding="20">
+            <DockPanel>
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0"><Button x:Name="CopyScriptButton" Style="{StaticResource Primary}" Margin="0,0,8,0" Click="CopyScript">复制脚本</Button><Button Margin="0,0,8,0" Click="ShowScript">看看改了什么</Button><Button Click="ShowUndoScript">怎么撤掉</Button></WrapPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel>
+                <TextBlock Style="{StaticResource Heading}">接到 Clash Verge</TextBlock>
+                <TextBlock Style="{StaticResource Note}" Margin="0,4,0,6">做一次就行，更新或更换订阅都不会冲掉。</TextBlock>
+                <ItemsControl x:Name="EntrySteps" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+                  <DockPanel Margin="0,8,0,6"><Border Width="26" Height="26" CornerRadius="13" Background="{Binding Back}" VerticalAlignment="Top"><Grid><TextBlock Text="{Binding Number}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding Front}"/><Path Data="{Binding Tick}" Stroke="{Binding Front}" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Width="11" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid></Border>
+                    <StackPanel Margin="14,0,0,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding Text}" Style="{StaticResource Note}" FontSize="12"/></StackPanel></DockPanel>
+                </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+              </StackPanel></ScrollViewer>
+            </DockPanel>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource CardBox}" Padding="8,20,8,14">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Margin="12,0,12,6">走这条线路的应用</TextBlock>
+              <TextBlock DockPanel.Dock="Bottom" x:Name="EntryNote" Style="{StaticResource Note}" FontSize="12" Margin="12,8,12,0"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsControl x:Name="EntryApps" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+                <DockPanel Margin="12,4,0,4"><ContentControl Width="38" Height="38" Content="{Binding Row}" ContentTemplate="{StaticResource AppIcon}" Focusable="False"/>
+                  <CheckBox Style="{StaticResource SwitchRow}" MinHeight="52" Padding="14,0,0,0" Content="{Binding Row.Name}" Tag="{Binding Note}" IsChecked="{Binding On, Mode=OneWay}" DataContext="{Binding}" Click="EntryAppSwitched"/></DockPanel>
+              </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
       </Grid>
 
       <!-- Claude -->

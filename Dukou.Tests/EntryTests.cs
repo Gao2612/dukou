@@ -135,6 +135,16 @@ public class EntryTests : TempFolder
     }
 
     [Fact]
+    public async Task UndoingCleansUp()
+    {
+        entry.MarkCopied(settings); await Tick(); Assert.True(entry.CopiedCurrent(settings)); Assert.True(File.Exists(ListFile));
+        items[0].UseEntry = false; entry.Forget();
+        await Tick(); Assert.Equal("", File.ReadAllText(ListFile)); // 脚本还在，只清空
+        clash.Listed = null; await Tick(); Assert.False(File.Exists(ListFile));
+        await Tick(); Assert.False(File.Exists(ListFile));
+    }
+
+    [Fact]
     public void ListFileAppearsOnlyWhenNeeded()
     {
         Assert.False(entry.WriteList([])); Assert.False(File.Exists(ListFile));

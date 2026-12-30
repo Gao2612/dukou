@@ -90,6 +90,17 @@ public sealed class Guard
         return item;
     }
 
+    /// <summary>开关专用线路。不动防火墙，所以不用管理员权限。</summary>
+    public Outcome UseEntry(AppRule item, bool on)
+    {
+        if (on && item.Mode != 1) return new(false, "先把它设成「限制直连」，不然它能绕开专用线路");
+        if (item.UseEntry == on) return new(true, "");
+        item.UseEntry = on;
+        if (TrySave() is { } problem) { item.UseEntry = !on; return new(false, "没能保存：" + problem); }
+        Log.Add(item.Name + (on ? " · 改走专用线路" : " · 不再走专用线路"));
+        return new(true, on ? item.Name + " 改走专用线路" : item.Name + " 回到平常的 Clash 线路");
+    }
+
     void Save() => RuleStore.Save(files, Items);
 
     public string SetRegion(string code)
@@ -309,8 +320,8 @@ public sealed class Guard
         return (Last, count && Faults.Report(ok));
     }
 
-    /// <summary>现在应该请求退出的应用。暂停期间用户说了算，一个也不请求。</summary>
-    public IEnumerable<AppRule> ToClose() => Faults.Tripped && !Settings.Paused ? Items.Where(x => x.ExitOnFault && x.Mode == 1) : [];
+    /// <summary>现在应该请求退出的应用。暂停期间用户说了算，一个也不请求。走专用线路的应用看的是线路，不看平常的出口。</summary>
+    public IEnumerable<AppRule> ToClose() => Faults.Tripped && !Settings.Paused ? Items.Where(x => x.ExitOnFault && x.Mode == 1 && !x.UseEntry) : [];
 
     /// <summary>关掉渡口后会没人管的事；没有就返回 null。</summary>
     public string ExitWarning()

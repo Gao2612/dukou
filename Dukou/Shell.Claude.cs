@@ -51,7 +51,8 @@ public partial class Shell
         bool proxy = WindowsHost.SystemProxyMatches(s);
         Add("Clash 内核", last?.Core ?? "等待检测", last?.Core.StartsWith("Mihomo v", StringComparison.Ordinal) == true);
         Add("系统代理", proxy ? s.ProxyAddress : "没有指向 " + s.ProxyAddress, proxy);
-        Add("代理出口", last == null ? "等待检测" : Regions.Describe(last.Region), last?.Ok == true);
+        if (client != null && guard.Find(client) is { UseEntry: true } && !s.Paused) Add("专用线路", entry.Status.Title, entry.Status.Open);
+        else Add("代理出口", last == null ? "等待检测" : Regions.Describe(last.Region), last?.Ok == true);
         return list;
     }
 
@@ -92,6 +93,7 @@ public partial class Shell
             await guard.Reload();
             if (guard.Running.Any(p => AppPaths.SameApp(file, p))) { Say("Claude 已经在运行"); return; }
             await guard.Probe(true, false);
+            await CheckEntry(true);
             ShowChecks();
             ShowStatus();
             if (file != client || !ClaudeReady().Ready) { Say("没通过检查，Claude 没有打开", false); return; }

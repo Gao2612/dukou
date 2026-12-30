@@ -28,10 +28,12 @@ public record EntryStatus(EntryState State, string Title, string Text, int Nodes
 /// 专用线路的总闸。默认断开，核对过出口确实在允许地区才接通；地区不对立刻断开，查不到则连续两次才断开。
 /// 渡口没在运行时，总闸停在最后的位置；Clash 重启后若没有记住位置，会回到断开。
 /// </summary>
-public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResult>> probe, Func<string> listFile, Action<string> log)
+public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResult>> probe, Func<string> listFile, Action<string> log, Func<int, bool> listening = null)
 {
     int unknown;
     string lastTitle = "";
+    /// <summary>线路连续没接通的次数，用来决定要不要请应用退出。</summary>
+    public FaultTracker Faults { get; } = new();
     public EntryStatus Status { get; private set; } = new(EntryState.Checking, "正在核对专用线路", "");
 
     /// <summary>该走线路的程序路径。暂停期间名单为空，应用回到平常的线路。</summary>
@@ -51,11 +53,17 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
 
     /// <summary>复制过脚本就留个记号，之后名单文件一直保持存在，免得 Clash 启动时找不到。</summary>
     string Installed => Path.Combine(files.Root, "entry-script.txt");
+    /// <summary>用户最近一次复制的脚本，是不是现在该用的这一份。</summary>
+    public bool CopiedCurrent(Settings settings) { try { return File.Exists(Installed) && File.ReadAllText(Installed) == EntryScript.Fingerprint(settings); } catch { return false; } }
+    /// <summary>撤掉：先只清空名单，等 Clash 里的脚本也没了再删文件，免得它重新加载时报错。</summary>
+    public void Forget() => Delete(Installed);
+    static void Delete(string file) { try { if (file != null) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     public void MarkCopied(Settings settings) => DataFiles.WriteAtomic(Installed, EntryScript.Fingerprint(settings));
 
     EntryStatus Set(EntryStatus status)
     {
         Status = status;
+        Faults.Report(status.Open);
         if (status.Title != lastTitle) { log("专用线路 · " + status.Title); lastTitle = status.Title; }
         return status;
     }
@@ -71,12 +79,19 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
 
         var view = await clash.Look();
         if (view.Listed == null || !view.Groups.ContainsKey(EntryScript.Gate) || !view.Groups.ContainsKey(EntryScript.Trial))
+        {
+            if (users.Length == 0 && !File.Exists(Installed)) Delete(listFile());
             return Set(new(EntryState.NotInstalled, "还没接到 Clash", users.Length == 0 ? "照下面三步做一次就行。" : "脚本还没生效，选了走线路的应用现在走的是平常的 Clash 线路。"));
+        }
         if (!view.Groups.TryGetValue(group, out var nodes))
             return Set(new(EntryState.Outdated, "脚本要更新一下", "候选地区改过，脚本里还没有" + name + "。请重新复制、粘贴一次。"));
 
         int expected = EntryScript.List(programs).Count(c => c == '\n');
-        if (written == true || view.Listed != expected) { await clash.ReloadList(); view = await clash.Look(); }
+        if (written == true || view.Listed != expected) 
+        {
+            try { await clash.ReloadList(); } catch (HttpRequestException) { } // 没加载成的话，下面按条数对不上来提示
+            view = await clash.Look();
+        }
 
         async Task Switch(string which, string to)
         {
@@ -112,6 +127,8 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
         if (!ok && (!open || unknown >= FaultTracker.Limit))
         {
             await Close();
+            if (listening?.Invoke(settings.EntryPort + 1) == false)
+                return Set(new(EntryState.Blocked, "入口没有打开，线路已断开", "本机端口 " + settings.EntryPort + " 或 " + (settings.EntryPort + 1) + " 可能被别的程序占用了。可以在 settings.json 里改 EntryPort，再重新复制脚本。", count, nodes.Now, Apps()));
             return Set(new(EntryState.Blocked, "核对不了出口，线路已断开", "节点可能都不通。能确认是" + name + "后会自动接通。", count, nodes.Now, Apps()));
         }
         if (ok) await Switch(EntryScript.Gate, group);

@@ -43,6 +43,28 @@ sealed class WindowsHost : IHost
         return core.Version;
     }
 
+    /// <summary>连上 Clash 的控制接口；没在运行返回 null。</summary>
+    public static async Task<Mihomo> Clash() => (await Task.Run(Mihomo.Find))?.Client;
+
+    static readonly RegionProbe EntryProbe = new();
+    /// <summary>从检测入口出去，查专用线路的出口。</summary>
+    public static Task<RegionResult> EntryRegion(Settings settings, bool fresh) => EntryProbe.Check("http://127.0.0.1:" + (settings.EntryPort + 1), fresh);
+
+    public static bool Listening(int port)
+    {
+        try { return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(x => x.Port == port); }
+        catch { return true; }
+    }
+
+    /// <summary>应用名单放在 Clash Verge 自己的数据目录里，因为内核只肯读那里面的文件。装的是便携版时，目录在程序旁边。</summary>
+    public static string EntryList()
+    {
+        const string id = "io.github.clash-verge-rev.clash-verge-rev";
+        var places = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), id) };
+        places.InsertRange(0, Programs().Where(x => Path.GetFileName(x.Path).Equals("clash-verge.exe", StringComparison.OrdinalIgnoreCase)).Select(x => Path.Combine(Path.GetDirectoryName(x.Path), ".config", id)));
+        return places.FirstOrDefault(Directory.Exists) is { } folder ? Path.Combine(folder, EntryScript.ListFile) : null;
+    }
+
     /// <summary>运行中的程序和路径。不用 Process.MainModule：它慢，而且碰到权限更高的进程就抛异常。</summary>
     public static IEnumerable<(int Id, string Path)> Programs()
     {
