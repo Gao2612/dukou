@@ -35,7 +35,7 @@ static class SelfTest
         ((FrameworkElement)window.FindName("Toast")).Visibility = Visibility.Collapsed;
         foreach (bool dark in new[] { false, true }) { window.UseTheme(dark); _ = window.OpenWatch(); Render(window, Path.Combine(files.Root, "preview-watch" + (dark ? "-dark" : "") + ".png")); }
         window.GetType().GetMethod("CloseSheet", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(window, [false]); window.UseTheme(false);
-        Demo.Old = true; guard.SilentLimit = 0; guard.Reload().GetAwaiter().GetResult(); window.UseTheme(false); Render(window, Path.Combine(files.Root, "preview-stopped.png")); Demo.Old = false; guard.Reload().GetAwaiter().GetResult();
+        Demo.Old = true; guard.SilentLimit = 0; Task.Run(guard.Reload).GetAwaiter().GetResult(); window.UseTheme(false); Render(window, Path.Combine(files.Root, "preview-stopped.png")); Demo.Old = false; Task.Run(guard.Reload).GetAwaiter().GetResult();
         foreach (double scale in new[] { 1.25, 1.5 }) Render(window, Path.Combine(files.Root, "preview-apps-" + (int)(scale * 100) + ".png"), scale);
         int links = 0;
         foreach (var link in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "*.lnk")) try { AppPaths.Resolve(link); links++; } catch { }
