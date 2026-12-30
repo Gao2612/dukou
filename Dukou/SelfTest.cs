@@ -22,7 +22,7 @@ static class SelfTest
         guard.Reload().GetAwaiter().GetResult();
         var window = new Shell(guard);
         // 每页的浅色、深色，以及两种常见缩放，各画一张，方便对照。
-        foreach (var page in new[] { "apps", "claude", "log" })
+        foreach (var page in new[] { "apps", "entry", "claude", "log" })
         {
             window.Open(page);
             foreach (bool dark in new[] { false, true }) { window.UseTheme(dark); window.FillList(guard.Items.FirstOrDefault()); Render(window, Path.Combine(files.Root, "preview-" + page + (dark ? "-dark" : "") + ".png")); }

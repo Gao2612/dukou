@@ -12,7 +12,7 @@ namespace Dukou;
 
 /// <summary>
 /// 主窗口：把 Guard 的状态显示出来，把点击变成对 Guard 的调用。判断和规则都不在这里。
-/// 这个文件管窗口本身、换页和定时检测；各页在 Shell.Apps.cs、Shell.Claude.cs、Shell.Log.cs，弹出的确认框在 Shell.Sheet.cs。
+/// 这个文件管窗口本身、换页和定时检测；各页在 Shell.Apps.cs、Shell.Entry.cs、Shell.Claude.cs、Shell.Log.cs，弹出的确认框在 Shell.Sheet.cs。
 /// </summary>
 public partial class Shell : Window, IDisposable
 {
@@ -34,6 +34,7 @@ public partial class Shell : Window, IDisposable
         Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width - 24));
         Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height - 24));
         timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(guard.Settings.IntervalSeconds) };
+        entry = new Entry(DataFiles.Default, WindowsHost.EntryRegion, WindowsHost.EntryList, guard.Log.Add, WindowsHost.Listening);
         tray = new Tray(guard, this);
         FillList(guard.Items.FirstOrDefault());
         FindClaude();
@@ -91,7 +92,7 @@ public partial class Shell : Window, IDisposable
         dark = night;
         Theme.Apply(this, night);
         if (tray == null) return; // 构造到一半
-        ShowState(); ShowChecks(); ShowStatus(); FilterLog(null, null);
+        ShowState(); ShowChecks(); ShowStatus(); ShowEntry(); FilterLog(null, null);
     }
     Brush Paint(string key) => (Brush)Resources[key];
 
@@ -110,12 +111,14 @@ public partial class Shell : Window, IDisposable
 
     void Navigate(object sender, RoutedEventArgs e)
     {
-        bool apps = NavApps.IsChecked == true, claude = NavClaude.IsChecked == true, log = NavLog.IsChecked == true;
-        PageTitle.Text = apps ? "应用" : claude ? "Claude" : "活动";
+        bool apps = NavApps.IsChecked == true, line = NavEntry.IsChecked == true, claude = NavClaude.IsChecked == true, log = NavLog.IsChecked == true;
+        PageTitle.Text = apps ? "应用" : line ? "专用线路" : claude ? "Claude" : "活动";
         AppsPage.Visibility = AppActions.Visibility = Seen(apps);
+        EntryPage.Visibility = Seen(line);
         ClaudePage.Visibility = Seen(claude);
         LogPage.Visibility = LogActions.Visibility = Seen(log);
         StatusCard.Visibility = Seen(!log);
+        if (line) ShowEntry();
         if (claude) FindClaude();
         if (log) FilterLog(null, null);
         ShowStatus();
@@ -123,14 +126,14 @@ public partial class Shell : Window, IDisposable
 
     static Visibility Seen(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
 
-    public void Open(string page) => (page switch { "claude" => NavClaude, "log" => NavLog, _ => NavApps }).IsChecked = true;
+    public void Open(string page) => (page switch { "entry" => NavEntry, "claude" => NavClaude, "log" => NavLog, _ => NavApps }).IsChecked = true;
 
     void Shortcuts(object sender, KeyEventArgs e)
     {
         if (Sheet.Visibility == Visibility.Visible) return;
         bool control = Keyboard.Modifiers == ModifierKeys.Control, typing = e.OriginalSource is TextBox;
         if (e.Key == Key.F5) Refresh(null, null);
-        else if (control && e.Key is >= Key.D1 and <= Key.D9) { var pages = new[] { NavApps, NavClaude, NavLog }; if (e.Key - Key.D1 < pages.Length) pages[e.Key - Key.D1].IsChecked = true; }
+        else if (control && e.Key is >= Key.D1 and <= Key.D9) { var pages = new[] { NavApps, NavEntry, NavClaude, NavLog }; if (e.Key - Key.D1 < pages.Length) pages[e.Key - Key.D1].IsChecked = true; }
         else if (control && e.Key == Key.F) { if (NavLog.IsChecked == true) LogFilter.Focus(); else { NavApps.IsChecked = true; Filter.Focus(); } }
         else if (control && e.Key == Key.N) { NavApps.IsChecked = true; Add(null, null); }
         else if (control && e.Key == Key.Z && !typing && guard.CanUndo) Undo(null, null);
@@ -154,6 +157,13 @@ public partial class Shell : Window, IDisposable
             good = ready;
             title = ready ? "可以打开 Claude" : "先不要打开 Claude";
             text = (ready ? "检查都通过" : "没通过：" + missing) + "  ·  " + last.At.ToString("HH:mm") + " 检测";
+        }
+        if (NavEntry.IsChecked == true)
+        {
+            var now = entry.Status;
+            good = now.Open ? true : now.State == EntryState.Checking || now.State == EntryState.NotInstalled && !EntryUsers.Any() ? null : false;
+            title = now.Title;
+            text = now.Text;
         }
         ShowBadge(good, title, text);
         ShowSide();
@@ -187,6 +197,7 @@ public partial class Shell : Window, IDisposable
     {
         if (filling || RegionBox.SelectedItem is not ComboBoxItem { Tag: string code }) return;
         if (guard.SetRegion(code) is { } problem) Say(problem, false);
+        ShutEntry();
         ExplainMode();
         ShowBadge(null, "正在检查" + guard.Settings.ActiveName + "出口", guard.Settings.ProxyAddress);
         Refresh(null, null);
@@ -215,6 +226,7 @@ public partial class Shell : Window, IDisposable
         foreach (var notice in await guard.Reconcile()) tray.Balloon(notice);
         ShowState();
         var (_, tripped) = await guard.Probe();
+        await CheckEntry(false);
         ShowChecks();
         ShowStatus();
         if (tripped) tray.Balloon("连续两次没确认是" + guard.Settings.ActiveName + "出口，请检查代理。");
@@ -223,9 +235,10 @@ public partial class Shell : Window, IDisposable
 
     async Task CloseFaulty()
     {
-        var close = guard.ToClose().ToArray();
+        bool line = entry.Faults.Tripped && !guard.Settings.Paused;
+        var close = guard.ToClose().Concat(EntryUsers.Where(x => line && x.ExitOnFault)).ToArray();
         if (close.Length == 0) return;
         foreach (var (id, path) in await Task.Run(() => WindowsHost.Programs().ToArray()))
-            if (close.FirstOrDefault(a => guard.Targets(a).Contains(path, StringComparer.OrdinalIgnoreCase)) is { } a && guard.Faults.ShouldAsk(id) && WindowsHost.AskToClose(id)) guard.Log.Add("出口异常，已请求正常退出 " + a.Name);
+            if (close.FirstOrDefault(a => guard.Targets(a).Contains(path, StringComparer.OrdinalIgnoreCase)) is { } a && (a.UseEntry ? entry.Faults : guard.Faults).ShouldAsk(id) && WindowsHost.AskToClose(id)) guard.Log.Add("出口异常，已请求正常退出 " + a.Name);
     }
 }

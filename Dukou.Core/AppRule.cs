@@ -10,6 +10,8 @@ public class AppRule
     public bool ExitOnFault { get; set; }
     /// <summary>见 <see cref="Expiry"/>。</summary>
     public long ExpiresAt { get; set; }
+    /// <summary>走专用线路。只在「限制直连」时有意义：不挡住直连，它就能绕开线路。</summary>
+    public bool UseEntry { get; set; }
     [JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement> Extra { get; set; }
 
     [JsonIgnore] public string Name => ProgramNames.Of(File);
@@ -93,7 +95,7 @@ public static class RuleStore
         {
             if (string.IsNullOrWhiteSpace(item?.File)) continue;
             if (item.Mode is < 0 or > 2) item.Mode = 0;
-            if (item.Mode != 1) item.ExitOnFault = false;
+            if (item.Mode != 1) item.ExitOnFault = item.UseEntry = false;
             if (item.Mode == 0) item.ExpiresAt = 0;
             int same = list.FindIndex(x => AppPaths.Same(x.File, item.File));
             if (same < 0) list.Add(item);

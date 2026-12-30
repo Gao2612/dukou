@@ -216,6 +216,14 @@
       <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
     </Grid>
   </DataTemplate>
+  <!-- 专用线路的示意图：四站三段 -->
+  <Geometry x:Key="IconPin">M9.5,1a7,7 0 0 1 7,7c0,5 -7,11 -7,11S2.5,13 2.5,8a7,7 0 0 1 7,-7z M12,8a2.5,2.5 0 1 1 -5,0a2.5,2.5 0 0 1 5,0</Geometry>
+  <Style x:Key="StopBox" TargetType="Border"><Setter Property="Width" Value="52"/><Setter Property="Height" Value="52"/><Setter Property="CornerRadius" Value="16"/><Setter Property="Background" Value="{DynamicResource Fill}"/></Style>
+  <Style x:Key="StopMark" TargetType="Path"><Setter Property="Stretch" Value="Uniform"/><Setter Property="Width" Value="26"/><Setter Property="Height" Value="24"/><Setter Property="StrokeThickness" Value="1.9"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/><Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="StopName" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Margin" Value="0,12,0,0"/></Style>
+  <Style x:Key="StopNote" TargetType="TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="{DynamicResource Quiet}"/><Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="TextAlignment" Value="Center"/><Setter Property="Margin" Value="0,4,0,0"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/></Style>
+  <Style x:Key="Leg" TargetType="Line"><Setter Property="X2" Value="1"/><Setter Property="Stretch" Value="Fill"/><Setter Property="StrokeThickness" Value="2.2"/><Setter Property="VerticalAlignment" Value="Top"/><Setter Property="Margin" Value="-30,25,-30,0"/></Style>
+
   <!-- 「从运行中选择」里的一行 -->
   <DataTemplate x:Key="PickTemplate">
     <DockPanel Height="50"><ContentControl Width="30" Height="30" Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" Focusable="False"/>

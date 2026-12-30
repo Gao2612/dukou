@@ -47,6 +47,7 @@ public partial class Shell
         DetailName.Text = a?.Name ?? "";
         (a?.Mode switch { 1 => Mode1, 2 => Mode2, _ => Mode0 }).IsChecked = true;
         ExitSwitch.IsChecked = a?.ExitOnFault ?? false;
+        EntrySwitch.IsChecked = a?.UseEntry ?? false;
         Duration.SelectedIndex = Expiry.ToChoice(a?.ExpiresAt ?? 0);
         filling = false;
         ExplainMode();
@@ -90,6 +91,8 @@ public partial class Shell
         ApplyButton.IsEnabled = changed || repair || renew;
         UndoButton.IsEnabled = guard.CanUndo;
         ExitSwitch.IsEnabled = mode == 1;
+        EntrySwitch.IsEnabled = mode == 1 && a.Mode == 1;
+        EntrySwitch.Tag = a.Mode != 1 ? "要先应用「限制直连」" : "只用" + guard.Settings.ActiveName + "节点，没有就断开";
         Duration.IsEnabled = mode != 0;
     }
 

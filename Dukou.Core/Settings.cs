@@ -12,6 +12,8 @@ public class Settings
     public long PauseUntil { get; set; }
     public int IntervalSeconds { get; set; } = 30;
     public int LogMaxBytes { get; set; } = 256000;
+    /// <summary>专用线路的本机端口；下一个端口给渡口自己核对出口用。默认避开 Clash Verge 自己用的 7895 到 7899。</summary>
+    public int EntryPort { get; set; } = 17899;
     /// <summary>不认识的字段原样写回，新旧版本来回换时不丢配置。</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
 
@@ -32,6 +34,7 @@ public class Settings
         if (raw.ProxyPort is > 0 and < 65536) s.ProxyPort = raw.ProxyPort;
         if (raw.IntervalSeconds is >= 5 and <= 3600) s.IntervalSeconds = raw.IntervalSeconds;
         if (raw.LogMaxBytes >= 1024) s.LogMaxBytes = raw.LogMaxBytes;
+        if (raw.EntryPort is > 1023 and < 65535) s.EntryPort = raw.EntryPort;
         if (raw.PauseUntil > 0 && raw.PauseUntil <= DateTime.MaxValue.Ticks) s.PauseUntil = raw.PauseUntil;
         s.Extra = raw.Extra;
         return s;
