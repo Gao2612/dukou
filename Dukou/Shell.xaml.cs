@@ -12,7 +12,7 @@ namespace Dukou;
 
 /// <summary>
 /// 主窗口：把 Guard 的状态显示出来，把点击变成对 Guard 的调用。判断和规则都不在这里。
-/// 这个文件管窗口本身、换页和定时检测；各页在 Shell.Apps.cs、Shell.Entry.cs、Shell.Claude.cs、Shell.Log.cs，弹出的确认框在 Shell.Sheet.cs。
+/// 这个文件管窗口本身、换页和定时检测；各页在 Shell.Apps.cs、Shell.Entry.cs、Shell.Claude.cs、Shell.Log.cs，后台看守的状态在 Shell.Watch.cs，弹出的确认框在 Shell.Sheet.cs。
 /// </summary>
 public partial class Shell : Window, IDisposable
 {
@@ -183,13 +183,14 @@ public partial class Shell : Window, IDisposable
     {
         long until = guard.Settings.PauseUntil;
         bool paused = until > 0, due = paused && DateTime.Now.Ticks >= until;
-        PauseTitle.Text = !paused ? "暂停全部限制" : due ? "暂停已到点，限制还没恢复" : "已暂停，" + new DateTime(until).ToString("HH:mm") + " 自动恢复";
+        PauseTitle.Text = !paused ? "暂停全部限制" : due ? guard.Watched ? "暂停已到点，看守马上恢复限制" : "暂停已到点，限制还没恢复" : "已暂停，" + new DateTime(until).ToString("HH:mm") + " 自动恢复";
         PauseTitle.Foreground = Paint(paused ? "Warn" : "Quiet");
         PauseButtons.Visibility = Seen(!paused);
         ResumeButton.Visibility = Seen(paused);
         var state = guard.State;
         SideNote.Text = (!loaded && state.Rules == null ? "正在读防火墙" : state.Rules == null ? "读不到防火墙" : state.Off ? "Windows 防火墙没有全部开启" : "防火墙已开启") + "\n每 " + guard.Settings.IntervalSeconds + " 秒检测一次";
         SideNote.Foreground = Paint(state.Off ? "Warn" : "Quiet");
+        ShowWatchCard();
         tray.ShowState();
     }
 

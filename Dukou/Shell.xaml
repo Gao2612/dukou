@@ -28,7 +28,13 @@
             <Button Style="{StaticResource Soft}" Margin="4,0" Padding="0" Click="Pause30" AutomationProperties.Name="暂停全部限制 30 分钟">30 分钟</Button>
           </UniformGrid>
           <Button x:Name="ResumeButton" Style="{StaticResource Primary}" Margin="0,10,0,0" Click="ResumeAll">恢复限制</Button>
-          <TextBlock x:Name="SideNote" FontSize="11.5" Foreground="{DynamicResource Quiet}" Margin="0,18,0,0" LineHeight="18" TextWrapping="Wrap"/>
+          <Button x:Name="WatchCard" Style="{StaticResource SideCard}" Click="ShowWatch" ToolTip="看看它最近做了什么">
+            <DockPanel>
+              <Ellipse x:Name="WatchDot" Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,10,0"/>
+              <StackPanel><TextBlock x:Name="WatchTitle" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock x:Name="WatchText" FontSize="11.5" Margin="0,3,0,0" Foreground="{DynamicResource Quiet}" TextWrapping="Wrap"/></StackPanel>
+            </DockPanel>
+          </Button>
+          <TextBlock x:Name="SideNote" FontSize="11.5" Foreground="{DynamicResource Quiet}" Margin="0,14,0,0" LineHeight="18" TextWrapping="Wrap"/>
         </StackPanel>
         <Grid/>
       </DockPanel>

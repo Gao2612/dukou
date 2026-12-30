@@ -80,6 +80,10 @@
   <Style x:Key="Round" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Width" Value="40"/><Setter Property="Height" Value="40"/><Setter Property="Padding" Value="0"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="20"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.72"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <!-- 侧栏里能点开的小卡片 -->
+  <Style x:Key="SideCard" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Card}"/><Setter Property="Margin" Value="-4,18,-4,0"/><Setter Property="Padding" Value="12,10"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="14" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.72"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   <!-- 右上角的最小化、最大化、关闭 -->
   <Style x:Key="Caption" TargetType="Button">
     <Setter Property="Width" Value="46"/><Setter Property="Height" Value="34"/><Setter Property="Foreground" Value="{DynamicResource Quiet}"/><Setter Property="Background" Value="Transparent"/><Setter Property="Focusable" Value="False"/>
@@ -228,5 +232,23 @@
   <DataTemplate x:Key="PickTemplate">
     <DockPanel Height="50"><ContentControl Width="30" Height="30" Content="{Binding}" ContentTemplate="{StaticResource AppIcon}" Focusable="False"/>
       <StackPanel VerticalAlignment="Center" Margin="12,0,0,0"><TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold"/><TextBlock Text="{Binding File}" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource Quiet}" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel>
+  </DataTemplate>
+
+  <!-- 后台看守的详情：上面三行事实，下面是它做过的事 -->
+  <DataTemplate x:Key="WatchTemplate">
+    <StackPanel Width="440">
+      <TextBlock Text="{Binding Text}" Style="{StaticResource Note}" FontSize="13"/>
+      <Border Style="{StaticResource GroupBox}" Margin="0,16,0,18"><ItemsControl ItemsSource="{Binding Facts}" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+        <StackPanel><Border Style="{StaticResource Rule}" Visibility="{Binding LineVisibility}"/>
+          <DockPanel MinHeight="44"><TextBlock Text="{Binding Name}" FontSize="13.5" Margin="16,0" VerticalAlignment="Center"/><TextBlock Text="{Binding Value}" Foreground="{Binding Brush}" FontSize="13.5" Margin="0,10,16,10" TextWrapping="Wrap" TextAlignment="Right" HorizontalAlignment="Right" VerticalAlignment="Center"/></DockPanel></StackPanel>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border>
+      <TextBlock Text="最近做过的事" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <TextBlock Text="还没有需要它动手的事。" Style="{StaticResource Note}" Visibility="{Binding EmptyVisibility}"/>
+      <ScrollViewer MaxHeight="216" VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsControl ItemsSource="{Binding Events}" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+        <DockPanel Height="54"><ContentControl Width="34" Height="34" Content="{Binding Row}" ContentTemplate="{StaticResource AppIcon}" Focusable="False"/>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" FontSize="12.5" Foreground="{DynamicResource Quiet}" VerticalAlignment="Center" Margin="12,0,14,0"/>
+          <StackPanel VerticalAlignment="Center" Margin="12,0,0,0"><TextBlock Text="{Binding Row.Name}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding What}" FontSize="12" Margin="0,2,0,0" Foreground="{DynamicResource Quiet}"/></StackPanel></DockPanel>
+      </DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+    </StackPanel>
   </DataTemplate>
 </ResourceDictionary>

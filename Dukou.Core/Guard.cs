@@ -30,7 +30,7 @@ public sealed class Guard
     readonly HashSet<AppRule> expiryAsked = [];
     readonly List<string> startup = [];
     bool resumeAsked;
-    long? silentSince, staleSince;
+    long? silentSince, staleSince, seen;
     string lastRegion = "";
     HashSet<string> uncovered = [];
     Dictionary<AppRule, string[]> targets = [];
@@ -52,6 +52,16 @@ public sealed class Guard
     public int SilentLimit { get; set; } = 120000;
     /// <summary>看守装了而且在跑：到点恢复、到期解除、规则补回都归它，渡口不用再弹管理员窗口。</summary>
     public bool Watched => Watch != null && staleSince == null;
+    /// <summary>看守的情况，一句标题加一句说明。</summary>
+    public (Health Health, string Title, string Text) WatchSummary(DateTime utc)
+    {
+        if (Watch == null) return (Health.None, "没有后台看守", "渡口开着才会到点恢复");
+        var age = TimeSpan.FromTicks(Math.Max(0, utc.Ticks - Watch.Status.LastRun));
+        string when = Watch.Status.LastRun == 0 ? "还没有跑过" : (age.TotalMinutes < 2 ? "刚刚" : age.TotalMinutes < 60 ? (int)age.TotalMinutes + " 分钟前" : new DateTime(Watch.Status.LastRun, DateTimeKind.Utc).ToLocalTime().ToString("M 月 d 日 HH:mm")) + "看过";
+        if (!Watched) return (Health.Bad, "后台看守停了", when);
+        if (!Watch.Fresh(utc)) return (Health.Waiting, "正在等后台看守", when);
+        return Watch.Status.Problem == Codes.Done ? (Health.Good, "后台看守正常", when) : (Health.Bad, "看守遇到问题", Codes.Text(Watch.Status.Problem));
+    }
     public bool Busy => gate.CurrentCount == 0;
     public bool CanUndo => undo != null && Find(undo.File) != null;
     /// <summary>启动时发现的问题，要让用户看到。</summary>
@@ -78,7 +88,7 @@ public sealed class Guard
         Watch = host.ReadWatch();
         if (Watch == null || Watch.Fresh(DateTime.UtcNow)) { silentSince = staleSince = null; return; }
         silentSince ??= Environment.TickCount64;
-        if (staleSince == null && Environment.TickCount64 - silentSince >= SilentLimit) { staleSince = silentSince; Log.Add("后台看守没有在运行，先由渡口自己处理"); }
+        if (staleSince == null && Environment.TickCount64 - silentSince >= SilentLimit) { staleSince = silentSince; Log.Add("后台看守停了，先由渡口自己处理"); }
     }
 
     public AppRule Find(string file) => Items.FirstOrDefault(x => AppPaths.Same(x.File, file)) ?? Items.FirstOrDefault(x => AppPaths.SameApp(x.File, file));
@@ -329,6 +339,10 @@ public sealed class Guard
         if (Busy) return;
         ReadWatch();
         if (Watch == null) return;
+        // 到期和恢复下面另有记录，这里只记补规则。渡口没开着时补的，在看守的记录里看。
+        var newest = Watch.Status.Events.Select(x => x.At).DefaultIfEmpty().Max();
+        foreach (var name in Watch.Status.Events.Where(x => seen != null && x.At > seen && x.What == WatchStatus.Refilled).Select(x => ProgramNames.Of(x.File)).Distinct()) Log.Add(name + " · 规则不见了或被改过，看守已补回");
+        seen = newest;
         var done = Items.Where(x => x.Mode != 0 && Expiry.Passed(x.ExpiresAt) && !Watch.For(x).Any()).ToArray();
         foreach (var item in done) { Release(item); Log.Add(item.Name + " · 临时规则到期，看守已解除限制"); }
         if (done.Length > 0 && TrySave() is { } problem) Log.Add("应用列表没能保存，失败原因：" + problem);
@@ -368,6 +382,7 @@ public sealed class Guard
     {
         var reasons = new List<string>();
         if (Settings.Paused && !Watched) reasons.Add("现在是暂停中，关掉渡口后到点也不会恢复限制，要等下次打开");
+        if (Settings.Paused && Watched && Items.Any(x => x.UseEntry && x.Mode == 1)) reasons.Add("现在是暂停中，到点会恢复限制，但专用线路要等下次打开渡口才会接上");
         if (!Watched && Items.Any(x => x.Mode != 0 && x.ExpiresAt > 0)) reasons.Add("有临时规则，到期后要等下次打开渡口才会解除");
         if (Items.Any(x => x.Mode == 1 && x.ExitOnFault)) reasons.Add("出口异常时不会再请应用退出");
         return reasons.Count == 0 ? null : string.Join("；\n", reasons) + "。" + (Settings.Paused ? "" : "\n\n防火墙里的规则仍然生效。") + "\n\n继续退出？";

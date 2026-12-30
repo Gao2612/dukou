@@ -47,6 +47,7 @@ public class WatchStatus
     /// <summary>最近做过的事，新的在前。</summary>
     public List<Event> Events { get; set; } = [];
 
+    public const string Refilled = "规则不见了或被改过，已补回", Resumed = "暂停到点，已恢复限制", Expired = "临时规则到期，已解除限制";
     const int Keep = 30;
     public void Note(DateTime utc, string file, string what) { Events.Insert(0, new(utc.Ticks, file, what)); if (Events.Count > Keep) Events.RemoveRange(Keep, Events.Count - Keep); }
 }
@@ -102,7 +103,7 @@ public static class Keeper
             store.Write(list);
             int code = Firewall.Remove(policy, AppPaths.Key(entry.File));
             if (code != Codes.Done) problem = code;
-            status.Note(utc, entry.File, "临时规则到期，已解除");
+            status.Note(utc, entry.File, WatchStatus.Expired);
             touched++;
         }
         if (!list.Paused && list.Rules.Count > 0)
@@ -115,7 +116,7 @@ public static class Keeper
                 try { code = AppPaths.Allowed(entry.File) && entry.Mode is 1 or 2 ? Firewall.Write(policy, create, entry.File, entry.Mode) : Codes.Refused; }
                 catch { code = Codes.Error; }
                 if (code != Codes.Done) { problem = code; continue; }
-                status.Note(utc, entry.File, resumed ? "暂停到点，已恢复" : "规则不见了或被改过，已补回");
+                status.Note(utc, entry.File, resumed ? WatchStatus.Resumed : WatchStatus.Refilled);
                 touched++;
             }
         }

@@ -140,6 +140,37 @@ public class WatchedGuardTests : TempFolder
     }
 
     [Fact]
+    public async Task StatusSaysWhatTheKeeperIsDoing()
+    {
+        host.Store.WriteStatus(new() { LastRun = DateTime.UtcNow.Ticks });
+        var g = new Guard(Files, host); g.SilentLimit = 0; var now = DateTime.UtcNow;
+        Assert.Equal((Health.Good, "后台看守正常", "刚刚看过"), g.WatchSummary(now));
+        host.Policy.FirewallEnabled[1] = false; await g.Apply(g.Add(Exe("a.exe")), 1, false, 0); host.Store.WriteStatus(new() { LastRun = now.Ticks, Problem = Codes.FirewallOff }); await g.Reload();
+        Assert.Equal((Health.Bad, "看守遇到问题"), (g.WatchSummary(now).Health, g.WatchSummary(now).Title));
+        host.Store.WriteStatus(new() { LastRun = now.AddMinutes(-8).Ticks }); await g.Reload();
+        Assert.Equal((Health.Bad, "后台看守停了", "8 分钟前看过"), g.WatchSummary(now));
+        host.Store = null; await g.Reload(); Assert.Equal(Health.None, g.WatchSummary(now).Health);
+    }
+
+    [Fact]
+    public async Task RefillsShowUpInTheActivityOnce()
+    {
+        var g = Start(); var a = g.Add(Exe("a.exe")); await g.Apply(a, 1, false, 0); await g.Due();
+        int Lines() => g.Log.Recent().Count(x => x.Text.Contains("看守已补回"));
+        Rules.Clear(); host.Keep(DateTime.UtcNow.AddSeconds(1)); await g.Due(); await g.Due(); Assert.Equal(1, Lines());
+        // 渡口关着时补的，下次打开不重复记。
+        Rules.Clear(); host.Keep(DateTime.UtcNow.AddSeconds(2)); g = new(Files, host); await g.Due(); Assert.Equal(1, Lines());
+    }
+
+    [Fact]
+    public async Task LeavingWhilePausedMentionsTheEntryLine()
+    {
+        var g = Start(); var a = g.Add(Exe("a.exe")); await g.Apply(a, 1, false, 0); g.UseEntry(a, true); Assert.Null(g.ExitWarning());
+        await g.Pause(15); Assert.Contains("专用线路要等下次打开渡口", g.ExitWarning());
+        host.Keep(DateTime.UtcNow.AddMinutes(16)); host.Keep(DateTime.UtcNow); await g.Due(); Assert.True(a.UseEntry); Assert.Null(g.ExitWarning());
+    }
+
+    [Fact]
     public async Task UndoAndUpdateReachTheList()
     {
         string stub = Exe("App", "app.exe"), v1 = Exe("App", "app-1.0.0", "app.exe");

@@ -4,7 +4,7 @@ public enum LogLevel { Info, Good, Warning }
 
 public record LogLine(string Time, string Text, LogLevel Level)
 {
-    static readonly string[] Bad = ["未能", "无法", "失败", "异常", "出错", "无结果", "不见了", "已断开", "读不出来", "无效", "没管到"];
+    static readonly string[] Bad = ["未能", "无法", "失败", "异常", "出错", "无结果", "不见了", "已断开", "读不出来", "无效", "没管到", "看守停了"];
     static readonly string[] Fine = ["已恢复", "已撤销", "已接通", "限制直连", "阻止出站", "已启动", "已请求启动"];
 
     /// <summary>日志一行是「时间    内容」。旧版本写的、没有按这个格式的行也照样显示。</summary>

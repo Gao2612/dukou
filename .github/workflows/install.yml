@@ -49,3 +49,28 @@ jobs:
         run: |
           netsh advfirewall set allprofiles state on | Out-Null
           ./tests/watch.ps1 -Setup (Get-Item out/*.exe).FullName
+  watch-ui:
+    needs: setup
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: 渡口安装
+          path: out
+      - name: 界面和后台看守一起跑
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          ./tests/watch-ui.ps1 -Setup (Get-Item out/*.exe).FullName -Shots shots
+      - name: 保存界面截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-watch
+          path: shots/*.png
+          if-no-files-found: ignore

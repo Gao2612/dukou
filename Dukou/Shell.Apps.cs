@@ -68,7 +68,7 @@ public partial class Shell
             RuleShort.Text = check.Short;
             RuleDot.Fill = RuleShort.Foreground = Paint(check.Health switch { Health.Good => "Good", Health.Bad => "Warn", _ => "Quiet" });
             bool overdue = a.Mode != 0 && Expiry.Passed(a.ExpiresAt);
-            string note = overdue ? "有效期已到，限制还没解除。选「跟随系统」再点「应用更改」。" : a.ExpiresAt != 0 ? "有效期" + (a.ExpiresAt > 0 ? "" : "：") + Expiry.Text(a.ExpiresAt) + "。" : "";
+            string note = overdue ? guard.Watched ? "有效期已到，看守马上解除限制。" : "有效期已到，限制还没解除。选「跟随系统」再点「应用更改」。" : a.ExpiresAt != 0 ? "有效期" + (a.ExpiresAt > 0 ? "" : "：") + Expiry.Text(a.ExpiresAt) + "。" : "";
             RuleText.Text = (check.Health == Health.Bad || check.Short == "已暂停" ? check.Text + "。" : "") + note;
             RuleText.Visibility = Seen(RuleText.Text != "");
         }
@@ -173,7 +173,8 @@ public partial class Shell
         int places = guard.Targets(a).Count(File.Exists);
         string preview = (mode == a.Mode ? "规则：" + a.ModeName : "规则：" + a.ModeName + " → " + AppRule.NameOf(mode)) + (mode == 0 ? "" : "\n有效期：" + Expiry.Text(expires)) + (exit ? "\n出口异常时：请它正常退出" : "")
             + (places > 1 ? "\n位置：" + places + " 个版本位置一起改" : "\n位置：" + a.File)
-            + (guard.Settings.Paused ? "\n\n现在是暂停中，会先记下，恢复限制时一起生效。" : "\n\n接下来 Windows 会请你确认管理员权限。");
+            + (guard.Settings.Paused ? "\n\n现在是暂停中，会先记下，恢复限制时一起生效。" : "")
+            + (guard.Settings.Paused && guard.Watch == null ? "" : "\n\n接下来 Windows 会请你确认管理员权限。");
         if (await Ask("更改「" + a.Name + "」的网络规则？", preview, "继续")) await Perform(() => guard.Apply(a, mode, exit, expires));
     }
 
@@ -195,7 +196,7 @@ public partial class Shell
     public async Task Pause(int minutes)
     {
         Restore();
-        if (await Ask("暂停全部限制 " + minutes + " 分钟？", "暂停期间，所有应用都恢复跟随系统。到点自动恢复，也可以随时点「恢复限制」。\n\n自动恢复需要渡口开着，并会再请你确认一次管理员权限。", "暂停", risky: true)) await Perform(() => guard.Pause(minutes));
+        if (await Ask("暂停全部限制 " + minutes + " 分钟？", "暂停期间，所有应用都恢复跟随系统。到点自动恢复，也可以随时点「恢复限制」。\n\n" + (guard.Watched ? "后台看守会到点恢复，关掉渡口也可以，不用再确认。" : "自动恢复需要渡口开着，并会再请你确认一次管理员权限。"), "暂停", risky: true)) await Perform(() => guard.Pause(minutes));
     }
     async void ResumeAll(object o, RoutedEventArgs e) => await Perform(guard.Resume);
 }
