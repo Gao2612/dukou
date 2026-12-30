@@ -132,8 +132,9 @@
         </DockPanel>
         <ControlTemplate.Triggers>
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="{DynamicResource Accent}"/>
-            <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="move" Storyboard.TargetProperty="X" To="18" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
-            <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="move" Storyboard.TargetProperty="X" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
+            <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/>
+            <Trigger.EnterActions><BeginStoryboard><Storyboard FillBehavior="Stop"><DoubleAnimation Storyboard.TargetName="move" Storyboard.TargetProperty="X" From="-18" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.EnterActions>
+            <Trigger.ExitActions><BeginStoryboard><Storyboard FillBehavior="Stop"><DoubleAnimation Storyboard.TargetName="move" Storyboard.TargetProperty="X" From="18" To="0" Duration="0:0:0.14"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
           <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="note" Property="Visibility" Value="Collapsed"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter TargetName="all" Property="Opacity" Value="0.45"/></Trigger>
         </ControlTemplate.Triggers>
