@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$App)
 . "$PSScriptRoot\lib.ps1"
 $shell = New-Object -ComObject WScript.Shell
 function Link($path, $target) { $s = $shell.CreateShortcut($path); $s.TargetPath = $target; $s.Save() }
-function Target($path) { $shell.CreateShortcut($path).TargetPath }
+function Target($path) { (New-Object -ComObject Shell.Application).NameSpace((Split-Path $path)).ParseName((Split-Path $path -Leaf)).GetLink.Path }
 
 Section '准备：旧版手动装在用户文件夹里'
 $old = "$env:LOCALAPPDATA\Programs\Dukou"
