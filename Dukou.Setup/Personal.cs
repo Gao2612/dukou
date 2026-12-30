@@ -21,12 +21,13 @@ static class Personal
     {
         names = "";
         if (WatchStore.Open()?.Read() != null) return null;
-        var items = (RuleStore.Load(DataFiles.Default, null, out _) ?? []).Where(x => x.Mode != 0 && !Expiry.Passed(x.ExpiresAt)).ToArray();
+        var existing = (Firewall.Read().Rules ?? []).Where(x => !string.IsNullOrEmpty(x.Application)).ToArray();
+        // 应用列表读不出来时，按防火墙里现有的规则找回，免得名单是空的却没人知道。
+        var items = (RuleStore.Load(DataFiles.Default, () => existing, out _) ?? []).Where(x => x.Mode != 0 && !Expiry.Passed(x.ExpiresAt)).ToArray();
         long pause = Settings.Load(DataFiles.Default, out _).PauseUntil;
-        var written = (Firewall.Read().Rules ?? []).Select(x => x.Application).Where(x => !string.IsNullOrEmpty(x)).ToArray();
         var plan = new Plan { Clear = pause > 0, PauseUntil = pause };
         foreach (var item in items)
-            foreach (var file in AppPaths.Family(item.File, written).Where(x => File.Exists(x) && AppPaths.Allowed(x)))
+            foreach (var file in AppPaths.Family(item.File, existing.Select(x => x.Application)).Where(x => File.Exists(x) && AppPaths.Allowed(x)))
                 if (!plan.Set.Any(x => AppPaths.Same(x.File, file))) plan.Set.Add(new() { File = file, Mode = item.Mode, ExpiresAt = item.ExpiresAt });
         names = string.Join("\n", items.Take(8).Select(x => "  " + x.Name + "：" + x.ModeName)) + (items.Length > 8 ? "\n  ……共 " + items.Length + " 个" : "");
         return plan;

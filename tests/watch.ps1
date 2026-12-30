@@ -20,13 +20,14 @@ Section '安装：按原来的应用列表接手'
 $dir = "$env:PUBLIC\apps"; New-Item -ItemType Directory -Force $dir, $Data | Out-Null
 $apps = 0..9 | ForEach-Object { $f = "$dir\app$_.exe"; Copy-Item "$env:WINDIR\System32\curl.exe" $f; $f }
 $a = $apps[0]
-ConvertTo-Json @(@{ File = $a; Mode = 1 }) -AsArray | Set-Content "$Data\rules.json"
+ConvertTo-Json @(@{ File = $a; Mode = 1 }) | Set-Content "$Data\rules.json"
 Check '装之前能连外网' (Online $a)
 $code = Run $Setup --install --quiet
 Check '安装返回 0' ($code -eq 0) "$code $(Get-Content "$env:ProgramFiles\Dukou-安装出错.txt" -Raw -ErrorAction SilentlyContinue)"
 if ($code) { Finish }
 $ms = Until { Good $a } 15
 Check "名单里的应用自动补上了规则（$ms 毫秒）" ($ms -ge 0)
+if ($ms -lt 0) { Write-Host (Get-ItemProperty $key).List; Write-Host (Get-ItemProperty $key).Status; Finish }
 Check '连不上外网了' (-not (Online $a))
 Check '看守的记录能读到，没有问题' ((Until { $s = Status; $s -and $s.LastRun -gt 0 } 10) -ge 0 -and (Status).Problem -eq 0) (Status | ConvertTo-Json -Compress)
 
