@@ -12,9 +12,25 @@ public class AppRule
     public long ExpiresAt { get; set; }
     [JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement> Extra { get; set; }
 
-    [JsonIgnore] public string Name => Path.GetFileNameWithoutExtension(File);
+    [JsonIgnore] public string Name => ProgramNames.Of(File);
     [JsonIgnore] public string ModeName => NameOf(Mode);
     public static string NameOf(int mode) => mode switch { 1 => "限制直连", 2 => "阻止出站", _ => "跟随系统" };
+}
+
+/// <summary>给人看的程序名：优先用程序自带的说明（如「Google Chrome」），没有就用文件名。</summary>
+public static class ProgramNames
+{
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static string Of(string file) => Cache.GetOrAdd(file, path =>
+    {
+        string plain = Path.GetFileNameWithoutExtension(path), told = "";
+        try { told = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() ?? ""; } catch { }
+        return Pick(plain, told);
+    });
+
+    // 说明太长或是打包工具的默认值时，反而不如文件名好认。
+    public static string Pick(string plain, string told) => told.Length is 0 or > 28 || told.Equals("Electron", StringComparison.OrdinalIgnoreCase) || told.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? plain : told;
 }
 
 /// <summary>有效期：0 永久；正数是到期时刻（本地时间 Ticks）；负数是「本次开机内有效」，绝对值为写入时的开机时刻。</summary>

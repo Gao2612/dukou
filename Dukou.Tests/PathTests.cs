@@ -60,6 +60,12 @@ public class PathTests : TempFolder
     }
 }
 
+public class NameTests
+{
+    [Theory, InlineData("chrome", "Google Chrome", "Google Chrome"), InlineData("QQ", "", "QQ"), InlineData("app", "Electron", "app"), InlineData("tool", "A very long description of what this program does", "tool")]
+    public void Pick(string plain, string told, string expected) => Assert.Equal(expected, ProgramNames.Pick(plain, told));
+}
+
 public class ExpiryTests
 {
     static readonly long Now = new DateTime(2026, 12, 30, 12, 0, 0).Ticks, Boot = new DateTime(2026, 12, 30, 8, 0, 0).Ticks, Second = TimeSpan.TicksPerSecond;

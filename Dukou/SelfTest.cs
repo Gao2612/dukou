@@ -21,8 +21,14 @@ static class SelfTest
         var guard = new Guard(files, host);
         guard.Reload().GetAwaiter().GetResult();
         var window = new Shell(guard);
-        if (args.Contains("--claude")) window.ShowClaude();
-        Render(window, Path.Combine(files.Root, "preview.png"));
+        // 每页的浅色、深色，以及两种常见缩放，各画一张，方便对照。
+        foreach (var page in new[] { "apps", "claude", "log" })
+        {
+            window.Open(page);
+            foreach (bool dark in new[] { false, true }) { window.UseTheme(dark); window.FillList(guard.Items.FirstOrDefault()); Render(window, Path.Combine(files.Root, "preview-" + page + (dark ? "-dark" : "") + ".png")); }
+        }
+        window.UseTheme(false); window.Open("apps");
+        foreach (double scale in new[] { 1.25, 1.5 }) Render(window, Path.Combine(files.Root, "preview-apps-" + (int)(scale * 100) + ".png"), scale);
         int links = 0;
         foreach (var link in Directory.GetFiles(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "*.lnk")) try { AppPaths.Resolve(link); links++; } catch { }
         int dry = Firewall.Write(Firewall.Policy(), Firewall.NewRule, Environment.ProcessPath, 1, true);
