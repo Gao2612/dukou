@@ -1,0 +1,18 @@
+# 编译产物
+bin/
+obj/
+
+# 本地运行数据与自检产物
+*.log
+*.log.old
+test.txt
+status.json
+preview.png
+release-*/
+backup-*/
+
+# IDE / 系统文件
+.vs/
+*.user
+Thumbs.db
+desktop.ini

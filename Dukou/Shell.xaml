@@ -1,0 +1,61 @@
+<Window x:Class="Dukou.Shell" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="渡口   ·   应用网络管理" Width="1010" Height="666" MinWidth="850" MinHeight="580" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" FontSize="14" Background="{DynamicResource WndBg}" Foreground="{DynamicResource WndFg}" UseLayoutRounding="True">
+<Window.Resources>
+<SolidColorBrush x:Key="WndBg" Color="#FAFBFC"/>
+<SolidColorBrush x:Key="WndFg" Color="#1B292F"/>
+<SolidColorBrush x:Key="PanelBg" Color="White"/>
+<SolidColorBrush x:Key="PanelBg2" Color="#F7F9FA"/>
+<SolidColorBrush x:Key="HeadBg" Color="#F5F7F8"/>
+<SolidColorBrush x:Key="LineBrush" Color="#DAE1E4"/>
+<SolidColorBrush x:Key="Muted" Color="#65757E"/>
+<SolidColorBrush x:Key="Accent" Color="#116758"/>
+<SolidColorBrush x:Key="AccentFg" Color="White"/>
+<SolidColorBrush x:Key="SelBg" Color="#E2F1ED"/>
+<Style TargetType="Button"><Setter Property="Padding" Value="15,9"/><Setter Property="Background" Value="{DynamicResource PanelBg}"/><Setter Property="Foreground" Value="#23413E"/><Setter Property="BorderBrush" Value="#D6DFE0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="b" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#167160"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.65"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.48"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+<Style TargetType="ComboBox"><Setter Property="Padding" Value="10,8"/><Setter Property="Margin" Value="0,7,0,14"/></Style>
+<Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="12,12"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border Padding="{TemplateBinding Padding}" x:Name="b" Background="{DynamicResource PanelBg}" BorderBrush="#EEF1F2" BorderThickness="0,0,0,1"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#F5F8F8"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource SelBg}"/><Setter TargetName="b" Property="BorderBrush" Value="#147062"/><Setter TargetName="b" Property="BorderThickness" Value="3,0,0,0"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+</Window.Resources>
+<Grid Margin="28,22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+<DockPanel><Border Background="#12685B" CornerRadius="8" Width="38" Height="38"><Path Data="M 1 18 L 1 3 L 10 3 L 10 18 M 16 18 L 16 3 L 25 3 L 25 18 M 0 11 L 6 11 M 20 11 L 26 11" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="White" StrokeThickness="2"/></Border><TextBlock FontSize="21" FontWeight="Bold" Margin="12,0" VerticalAlignment="Center">渡口</TextBlock>
+<StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0"><TextBlock Text="允许地区" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12"/><ComboBox Name="RegionBox" Width="112" SelectionChanged="RegionChanged" Padding="8,5" Margin="0" ToolTip="切换后按这个地区判断出口是否可用"/></StackPanel>
+<Button DockPanel.Dock="Right" Click="Refresh">重新检测</Button>
+<StackPanel VerticalAlignment="Center" HorizontalAlignment="Right" Margin="10,0,18,0"><TextBlock Name="Health" FontWeight="SemiBold" HorizontalAlignment="Right">正在检查本机代理</TextBlock><TextBlock Name="Detail" Foreground="{DynamicResource Muted}" FontSize="12" HorizontalAlignment="Right"/></StackPanel></DockPanel>
+<DockPanel Grid.Row="1" Margin="0,26,0,14"><StackPanel Orientation="Horizontal"><Button x:Name="RulesTab" Click="ToRules" FontWeight="SemiBold" Background="#E2F1ED">应用规则</Button><Button x:Name="ClaudeTab" Click="ToClaude" Margin="8,0,0,0">Claude 专用</Button></StackPanel><Button Name="AddBtn" DockPanel.Dock="Right" Background="#116758" Foreground="White" Click="Add">＋ 添加应用</Button><Button Name="RunBtn" DockPanel.Dock="Right" Margin="0,0,10,0" Click="Running">从运行中选择</Button><TextBlock/></DockPanel>
+<Border x:Name="RulesPage" Grid.Row="2" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource PanelBg}" CornerRadius="9"><Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="324"/></Grid.ColumnDefinitions>
+<DockPanel Margin="1"><Grid DockPanel.Dock="Top" Margin="15"><TextBox Name="Filter" Padding="10,7" BorderBrush="#D7DFE3" TextChanged="Search"/><TextBlock Margin="11,0" VerticalAlignment="Center" Foreground="#7C888F" IsHitTestVisible="False" Name="Hint">搜索应用或路径</TextBlock></Grid>
+<DockPanel DockPanel.Dock="Top" Background="{DynamicResource HeadBg}" Height="34" TextBlock.Foreground="#56656C" TextBlock.FontSize="12"><TextBlock DockPanel.Dock="Right" Width="115" VerticalAlignment="Center">当前规则</TextBlock><TextBlock Margin="16,0" VerticalAlignment="Center">应用与路径</TextBlock></DockPanel>
+<Border x:Name="Orphans" DockPanel.Dock="Top" Visibility="Collapsed" Background="#FBF3E6" BorderBrush="#E8D3AE" BorderThickness="0,0,0,1" Padding="15,10"><DockPanel><Button Name="CleanBtn" DockPanel.Dock="Right" Click="CleanOrphans" Padding="10,5">清理</Button><TextBlock Name="OrphansText" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#7A4E12" TextTrimming="CharacterEllipsis"/></DockPanel></Border>
+<ListBox BorderThickness="0" Name="Rows" SelectionChanged="Select" ScrollViewer.HorizontalScrollBarVisibility="Disabled"><ListBox.ItemTemplate><DataTemplate><DockPanel><TextBlock Width="102" DockPanel.Dock="Right" VerticalAlignment="Center" Text="{Binding Status}" Foreground="{Binding Color}"/><Image Source="{Binding Icon}" Width="30" Height="30" Margin="0,0,12,0"/><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock FontSize="11" Text="{Binding File}" ToolTip="{Binding File}" Foreground="#738087" TextTrimming="CharacterEllipsis"/></StackPanel></DockPanel></DataTemplate></ListBox.ItemTemplate></ListBox></DockPanel>
+<Border Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="#E1E6E8" Background="{DynamicResource PanelBg2}" CornerRadius="0,9,9,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="21,22">
+<TextBlock Name="TitleText" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+<TextBlock Margin="0,15,0,0">网络权限</TextBlock><ComboBox FontSize="13" Name="Mode" SelectionChanged="Explain"><ComboBoxItem>跟随系统（照常上网）</ComboBoxItem><ComboBoxItem>限制直连（只允许连接本机）</ComboBoxItem><ComboBoxItem>阻止出站（不让它主动连外网）</ComboBoxItem></ComboBox>
+<CheckBox Name="StopBad" Margin="0,0,0,12">出口异常时请求应用正常退出</CheckBox>
+<TextBlock Name="Help" TextWrapping="Wrap" Foreground="#536670" FontSize="13" LineHeight="22"/>
+<TextBlock Margin="0,16,0,0">有效期</TextBlock><ComboBox FontSize="13" Name="Duration"><ComboBoxItem>永久生效</ComboBoxItem><ComboBoxItem>30 分钟后恢复</ComboBoxItem><ComboBoxItem>60 分钟后恢复</ComboBoxItem><ComboBoxItem>本次开机内有效</ComboBoxItem></ComboBox>
+<TextBlock Name="Actual" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="12" Foreground="#4C626C"/>
+<TextBlock Name="DetailInfo" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12" Foreground="#4C626C"/>
+<WrapPanel Margin="0,18,0,0"><Button Name="ApplyBtn" Background="#116758" Foreground="White" Click="Apply">应用规则</Button><Button Name="RemoveBtn" Margin="10,0,0,0" Click="Remove">移除</Button><Button Name="UndoBtn" Margin="10,0,0,0" Click="Undo" IsEnabled="False">撤销上一步</Button></WrapPanel>
+<TextBlock Name="Result" TextWrapping="Wrap" Margin="0,12,0,0" FontSize="12" Foreground="#905121"/>
+</StackPanel></ScrollViewer></Border></Grid></Border>
+<Border Name="ClaudePage" Visibility="Collapsed" Grid.Row="2" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource PanelBg}" CornerRadius="9">
+<Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="310"/></Grid.ColumnDefinitions>
+<ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="26,24">
+<TextBlock FontSize="22" FontWeight="SemiBold">Claude Desktop</TextBlock>
+<TextBlock Foreground="{DynamicResource Muted}" Margin="0,6,0,21" TextWrapping="Wrap">每次从这里打开前，先检查 Clash 和当前允许地区的出口。</TextBlock>
+<TextBlock Foreground="{DynamicResource Muted}" FontSize="12">本机应用</TextBlock>
+<TextBlock Name="ClientName" Margin="0,4,0,12" TextWrapping="Wrap" FontWeight="SemiBold"/>
+<WrapPanel><Button Click="LocateClaude">选择程序或快捷方式</Button><Button Click="DetectClaude" Margin="8,0,0,0">重新查找</Button></WrapPanel>
+<Separator Margin="0,18"/>
+<TextBlock Foreground="{DynamicResource Muted}" FontSize="12">启动前检查</TextBlock>
+<TextBlock Name="Checks" TextWrapping="Wrap" LineHeight="25" Margin="0,6,0,14"/>
+<WrapPanel><Button Name="StartClaude" Click="LaunchClaude" Background="#116758" Foreground="White">检查并打开 Claude</Button><Button Margin="8,0,0,0" Click="Refresh">仅检测</Button></WrapPanel>
+<TextBlock Name="LaunchResult" Margin="0,10,0,0" Foreground="#905121" TextWrapping="Wrap"/>
+</StackPanel></ScrollViewer>
+<Border Grid.Column="1" Background="{DynamicResource HeadBg}" Padding="22,24" CornerRadius="0,9,9,0"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+<TextBlock FontWeight="SemiBold" FontSize="16">第一次用？</TextBlock>
+<TextBlock TextWrapping="Wrap" LineHeight="23" Margin="0,10,0,13">没装 Claude 也能点「仅检测」。安装后选桌面快捷方式，渡口会记住它指向的程序。</TextBlock>
+<TextBlock TextWrapping="Wrap" LineHeight="23">这个入口只负责启动前检查。直接从桌面打开 Claude 会跳过检查。</TextBlock>
+<Button Name="ConfigureClaude" Click="ClaudeRules" Margin="0,16,0,14">查看此应用的网络规则</Button>
+<TextBlock Foreground="#536670" TextWrapping="Wrap" LineHeight="22" FontSize="13">「限制直连」不会自动让应用走 Clash。外部浏览器、系统时区和网卡仍与本机共用。</TextBlock>
+<TextBlock Name="SandboxStatus" TextWrapping="Wrap" Margin="0,14,0,0" FontSize="12" Foreground="#536670"/>
+</StackPanel></ScrollViewer></Border></Grid></Border>
+<DockPanel Grid.Row="3" Margin="0,16,0,0"><StackPanel DockPanel.Dock="Left" Orientation="Horizontal"><Button Padding="8,4" Margin="0,0,6,0" Click="Pause15">暂停 15 分钟</Button><Button Padding="8,4" Margin="0,0,6,0" Click="Pause30">暂停 30 分钟</Button><Button Padding="8,4" Click="ResumeAll">恢复限制</Button><TextBlock Name="PauseState" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="#8A4B11" FontSize="12"/></StackPanel><Button DockPanel.Dock="Right" Padding="9,4" Click="Log">最近活动</Button><Button DockPanel.Dock="Right" Margin="0,0,10,0" Padding="9,4" Click="HideTray">收至托盘</Button><TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Name="Foot" FontSize="12" TextTrimming="CharacterEllipsis"/></DockPanel></Grid></Window>
