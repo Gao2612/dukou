@@ -178,7 +178,7 @@ public partial class Shell : Window, IDisposable
         PauseButtons.Visibility = Seen(!paused);
         ResumeButton.Visibility = Seen(paused);
         var state = guard.State;
-        SideNote.Text = (!loaded ? "正在读防火墙" : state.Rules == null ? "读不到防火墙" : state.Off ? "Windows 防火墙没有全部开启" : "防火墙已开启") + "\n每 " + guard.Settings.IntervalSeconds + " 秒检测一次";
+        SideNote.Text = (!loaded && state.Rules == null ? "正在读防火墙" : state.Rules == null ? "读不到防火墙" : state.Off ? "Windows 防火墙没有全部开启" : "防火墙已开启") + "\n每 " + guard.Settings.IntervalSeconds + " 秒检测一次";
         SideNote.Foreground = Paint(state.Off ? "Warn" : "Quiet");
         tray.ShowState();
     }
