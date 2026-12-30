@@ -19,7 +19,7 @@ public partial class Shell : Window, IDisposable
     readonly Guard guard;
     readonly DispatcherTimer timer;
     readonly Tray tray;
-    bool filling, checking, checkAgain, leaving;
+    bool filling, checking, checkAgain, leaving, loaded;
 
     public Shell(Guard guard)
     {
@@ -30,6 +30,9 @@ public partial class Shell : Window, IDisposable
         foreach (var code in guard.Settings.ExpectedRegions) RegionBox.Items.Add(new ComboBoxItem { Content = Regions.Name(code), Tag = code });
         RegionBox.SelectedItem = RegionBox.Items.Cast<ComboBoxItem>().FirstOrDefault(x => (string)x.Tag == guard.Settings.ActiveRegion);
         filling = false;
+        // 小屏幕或高缩放下，别让窗口比桌面还大。
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width - 24));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height - 24));
         timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(guard.Settings.IntervalSeconds) };
         tray = new Tray(guard, this);
         FillList(guard.Items.FirstOrDefault());
@@ -62,6 +65,7 @@ public partial class Shell : Window, IDisposable
         guard.Log.Changed += LogChanged;
         if (guard.StartupProblems.Count > 0) await Tell("有文件读不出来", string.Join("\n\n", guard.StartupProblems));
         await guard.Reload();
+        loaded = true;
         if (guard.FirstRun) SuggestRunning();
         await Check();
     }
@@ -174,7 +178,7 @@ public partial class Shell : Window, IDisposable
         PauseButtons.Visibility = Seen(!paused);
         ResumeButton.Visibility = Seen(paused);
         var state = guard.State;
-        SideNote.Text = (state.Rules == null ? "读不到防火墙" : state.Off ? "Windows 防火墙没有全部开启" : "防火墙已开启") + "\n每 " + guard.Settings.IntervalSeconds + " 秒检测一次";
+        SideNote.Text = (!loaded ? "正在读防火墙" : state.Rules == null ? "读不到防火墙" : state.Off ? "Windows 防火墙没有全部开启" : "防火墙已开启") + "\n每 " + guard.Settings.IntervalSeconds + " 秒检测一次";
         SideNote.Foreground = Paint(state.Off ? "Warn" : "Quiet");
         tray.ShowState();
     }

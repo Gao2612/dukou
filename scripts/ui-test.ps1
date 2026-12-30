@@ -8,7 +8,7 @@ $A = [System.Windows.Automation.AutomationElement]; $T = [System.Windows.Automat
 $data = "$env:LOCALAPPDATA\Dukou"; New-Item -ItemType Directory -Force $data, $Shots | Out-Null
 $app = "$env:TEMP\dukou-ui\probe.exe"; New-Item -ItemType Directory -Force (Split-Path $app) | Out-Null
 Copy-Item "$env:SystemRoot\System32\curl.exe" $app -Force
-ConvertTo-Json @(@{ File = $app; Mode = 0 }) -AsArray | Set-Content "$data\rules.json" -Encoding utf8
+ConvertTo-Json -InputObject @(@{ File = $app; Mode = 0 }) | Set-Content "$data\rules.json" -Encoding utf8
 
 function Until($what, [scriptblock]$test, $seconds = 20) {
   $end = (Get-Date).AddSeconds($seconds)
