@@ -1,0 +1,106 @@
+using System.ComponentModel;
+using System.IO.Compression;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32;
+namespace Dukou.Setup;
+
+/// <summary>
+/// 需要管理员权限的部分：Program Files、开始菜单、「已安装的应用」登记。
+/// 这里不读也不写用户自己的目录：那些位置别的程序能动手脚，借管理员的手会改到不该改的地方。
+/// </summary>
+static class Machine
+{
+    const string UninstallKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Dukou";
+
+    public static string ProgramFiles => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    public static string Folder => Path.Combine(ProgramFiles, "Dukou");
+    public static string App => Path.Combine(Folder, "Dukou.exe");
+    static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "渡口.lnk");
+    public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
+    public static bool HasPayload => Assembly.GetExecutingAssembly().GetManifestResourceInfo("payload.zip") != null;
+
+    static bool IsAdministrator
+    {
+        get { using var me = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); }
+    }
+
+    /// <summary>先完整解到旁边，再用改名换上去：中途失败时，原来的那份原样还在。</summary>
+    public static int Install()
+    {
+        if (!IsAdministrator) return SetupCodes.NotAdministrator;
+        string fresh = Folder + ".new", old = Folder + ".old";
+        // 上次换到一半断电：旧的那份改了名，新的还没换上。
+        if (!Directory.Exists(Folder) && Directory.Exists(old)) Directory.Move(old, Folder);
+        Delete(fresh);
+        Delete(old);
+        using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
+        {
+            if (payload == null) return SetupCodes.NoPayload;
+            using var zip = new ZipArchive(payload);
+            zip.ExtractToDirectory(fresh);
+        }
+        bool replacing = Directory.Exists(Folder);
+        try { if (replacing) Directory.Move(Folder, old); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Delete(fresh); return SetupCodes.InUse; }
+        try { Directory.Move(fresh, Folder); }
+        catch { if (replacing) Directory.Move(old, Folder); throw; }
+        Register();
+        try { Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return Codes.Done;
+    }
+
+    static void Register()
+    {
+        Shortcuts.Create(Shortcut, App, "给指定应用加一层网络限制");
+        using var key = Registry.LocalMachine.CreateSubKey(UninstallKey);
+        string setup = Path.Combine(Folder, "Dukou.Setup.exe");
+        key.SetValue("DisplayName", "渡口");
+        key.SetValue("DisplayVersion", Version);
+        key.SetValue("DisplayIcon", App);
+        key.SetValue("Publisher", "Gao2612");
+        key.SetValue("InstallLocation", Folder);
+        key.SetValue("UninstallString", "\"" + setup + "\" --uninstall");
+        key.SetValue("NoModify", 1);
+        key.SetValue("NoRepair", 1);
+        key.SetValue("EstimatedSize", (int)(new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(x => x.Length) / 1024));
+    }
+
+    public static int Uninstall(bool clearRules)
+    {
+        if (!IsAdministrator) return SetupCodes.NotAdministrator;
+        if (clearRules)
+        {
+            var policy = Firewall.Policy();
+            foreach (var name in Firewall.Read(policy).Rules.Select(x => x.Name).Where(AppPaths.IsKey).Distinct().ToArray())
+                if (Firewall.Remove(policy, name) != Codes.Done) return Codes.ClearFailed;
+        }
+        File.Delete(Shortcut);
+        Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, false);
+        return RemoveFolder() ? Codes.Done : SetupCodes.Leftovers;
+    }
+
+    /// <summary>正在运行的 EXE 删不掉但能改名，所以先把自己挪到旁边，删完文件夹，再登记下次开机删掉自己。</summary>
+    static bool RemoveFolder()
+    {
+        string self = Environment.ProcessPath;
+        bool inside = self.StartsWith(Folder + @"\", StringComparison.OrdinalIgnoreCase);
+        bool clean = true;
+        foreach (var file in Directory.EnumerateFiles(Folder, "*", SearchOption.AllDirectories).Where(x => !AppPaths.Same(x, self)).ToArray())
+            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { clean = false; }
+        if (inside)
+        {
+            string aside = Path.Combine(ProgramFiles, "Dukou.removed-" + Guid.NewGuid().ToString("N")[..8] + ".exe");
+            File.Move(self, aside);
+            const int UntilReboot = 4;
+            if (!MoveFileEx(aside, null, UntilReboot)) clean = false;
+        }
+        if (clean) try { Directory.Delete(Folder, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { clean = false; }
+        return clean;
+    }
+
+    static void Delete(string folder) { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool MoveFileEx(string from, string to, int flags);
+}

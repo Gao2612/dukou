@@ -1,0 +1,56 @@
+namespace Dukou.Setup;
+
+/// <summary>用户自己目录里的收尾，用普通权限做：删掉旧位置的程序文件，把指向它的快捷方式改到新位置。</summary>
+static class Personal
+{
+    static string OldFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Dukou");
+    /// <summary>0.4 及以前手动复制安装的位置；没有就是 null。</summary>
+    public static string OldCopy => File.Exists(Path.Combine(OldFolder, "Dukou.exe")) ? OldFolder : null;
+
+    static bool IsOurs(string file)
+    {
+        string name = Path.GetFileName(file);
+        return new[] { "Dukou.exe", "Dukou.dll", "Dukou.pdb", "Dukou.deps.json", "Dukou.runtimeconfig.json", "Dukou.Core.dll", "Dukou.Core.pdb" }.Contains(name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>返回旧文件夹里没有动的、不是渡口的文件。</summary>
+    public static string[] MoveToNewCopy()
+    {
+        string old = OldCopy;
+        if (old == null) return [];
+        string exe = Path.Combine(old, "Dukou.exe");
+        foreach (var link in Links()) try { Shortcuts.Retarget(link, exe, Machine.App); } catch { }
+        foreach (var file in Directory.GetFiles(old).Where(IsOurs)) try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var left = Directory.GetFileSystemEntries(old);
+        if (left.Length == 0) try { Directory.Delete(old); } catch (IOException) { }
+        return left;
+    }
+
+    static IEnumerable<string> Links()
+    {
+        string pinned = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+        var folders = new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.Programs), pinned };
+        // 「启动」文件夹在 Programs 里面，会一起找到。
+        return folders.Where(Directory.Exists).SelectMany(x => Directory.EnumerateFiles(x, "*.lnk", new EnumerationOptions { RecurseSubdirectories = x != folders[0], IgnoreInaccessible = true })).ToArray();
+    }
+}
+
+static class Shortcuts
+{
+    static dynamic Open(string link) => ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true))).CreateShortcut(link);
+
+    public static void Create(string link, string target, string description)
+    {
+        dynamic s = Open(link);
+        s.TargetPath = target; s.WorkingDirectory = Path.GetDirectoryName(target); s.Description = description;
+        s.Save();
+    }
+
+    public static void Retarget(string link, string from, string to)
+    {
+        dynamic s = Open(link);
+        if (!AppPaths.Same((string)s.TargetPath, from)) return;
+        s.TargetPath = to; s.WorkingDirectory = Path.GetDirectoryName(to); s.IconLocation = to + ",0";
+        s.Save();
+    }
+}

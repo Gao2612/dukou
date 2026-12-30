@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="Dukou.Core/Dukou.Core.csproj" />
+  <Project Path="Dukou.Setup/Dukou.Setup.csproj" />
   <Project Path="Dukou.Tests/Dukou.Tests.csproj" />
   <Project Path="Dukou/Dukou.csproj" />
 </Solution>
