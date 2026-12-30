@@ -30,6 +30,7 @@ public record EntryStatus(EntryState State, string Title, string Text, int Nodes
 /// </summary>
 public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResult>> probe, Func<string> listFile, Action<string> log, Func<int, bool> listening = null)
 {
+    readonly SemaphoreSlim turn = new(1, 1);
     int unknown;
     string lastTitle = "";
     /// <summary>线路连续没接通的次数，用来决定要不要请应用退出。</summary>
@@ -70,6 +71,24 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
 
     /// <summary>走一轮：核对脚本、节点、出口，决定通还是断，再看应用的连接是不是都在线路上。</summary>
     public async Task<EntryStatus> Tick(IClash clash, Settings settings, IReadOnlyList<AppRule> items, Func<AppRule, string[]> targets, bool fresh = false)
+    {
+        await turn.WaitAsync();
+        try { return await Step(clash, settings, items, targets, fresh); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            return Set(new(EntryState.NoCore, "没能核对专用线路", "和 Clash 通信或写名单时出错：" + e.Message));
+        }
+        finally { turn.Release(); }
+    }
+
+    /// <summary>换允许地区时马上断开，不等排队的那一轮核对做完。</summary>
+    public static async Task Shut(IClash clash)
+    {
+        try { if (clash != null) await clash.Choose(EntryScript.Gate, EntryScript.Closed); }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException) { }
+    }
+
+    async Task<EntryStatus> Step(IClash clash, Settings settings, IReadOnlyList<AppRule> items, Func<AppRule, string[]> targets, bool fresh)
     {
         var users = settings.Paused ? [] : items.Where(x => x.UseEntry && x.Mode == 1).ToArray();
         string[] programs = Wanted(items, targets, settings.Paused);
@@ -116,6 +135,7 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
 
         await Switch(EntryScript.Trial, group);
         var result = await probe(settings, fresh);
+        if (settings.ActiveRegion != region) return Set(new(EntryState.Checking, "正在换到" + settings.ActiveName, "核对过出口再接通。")); // 查的时候换了地区，这次的结果作废
         bool ok = Regions.Ok(result.Region, region);
         bool wrong = !ok && result.Region.Split(" / ").Any(x => Regions.IsCode(x) && x != region);
         unknown = ok || wrong ? 0 : unknown + 1;

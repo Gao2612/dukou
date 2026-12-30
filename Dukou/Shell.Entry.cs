@@ -19,10 +19,11 @@ public partial class Shell
     async Task CheckEntry(bool fresh)
     {
         using var clash = await WindowsHost.Clash();
-        try { await entry.Tick(clash, guard.Settings, guard.Items.ToArray(), guard.Targets, fresh); }
-        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or System.IO.IOException) { guard.Log.Add("专用线路 · 核对出错：" + e.Message); }
+        await entry.Tick(clash, guard.Settings, guard.Items.ToArray(), guard.Targets, fresh);
         ShowEntry();
     }
+
+    async void ShutEntry() { if (!entry.Status.Open) return; using var clash = await WindowsHost.Clash(); await Entry.Shut(clash); }
 
     void ShowEntry()
     {

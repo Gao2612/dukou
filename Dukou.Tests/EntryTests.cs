@@ -110,6 +110,20 @@ public class EntryTests : TempFolder
     }
 
     [Fact]
+    public async Task ResultForTheOldRegionIsDiscarded()
+    {
+        entry = new Entry(Files, (s, _) => { s.ActiveRegion = "JP"; return Task.FromResult(new RegionResult("SG")); }, () => ListFile, log.Add);
+        Assert.Equal(EntryState.Checking, (await Tick()).State); Assert.Equal("REJECT", clash.Gate);
+    }
+
+    [Fact]
+    public async Task TroubleTalkingToClashIsNotOpen()
+    {
+        await Tick(); clash.OnReload = () => throw new IOException("x"); clash.Listed = 5;
+        Assert.False((await Tick()).Open);
+    }
+
+    [Fact]
     public async Task StrayConnectionsAreCut()
     {
         clash.Connections = [new("1", "/apps/claude.exe", "", ["日本 01", "默认"]), new("2", "/apps/claude.exe", "", ["新加坡 01", "渡口·SG", "渡口"]), new("3", "/apps/qq.exe", "", ["日本 01", "默认"]), new("4", "", "", ["默认"])];

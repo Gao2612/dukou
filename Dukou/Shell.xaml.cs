@@ -197,6 +197,7 @@ public partial class Shell : Window, IDisposable
     {
         if (filling || RegionBox.SelectedItem is not ComboBoxItem { Tag: string code }) return;
         if (guard.SetRegion(code) is { } problem) Say(problem, false);
+        ShutEntry();
         ExplainMode();
         ShowBadge(null, "正在检查" + guard.Settings.ActiveName + "出口", guard.Settings.ProxyAddress);
         Refresh(null, null);
