@@ -27,3 +27,25 @@ jobs:
         run: |
           netsh advfirewall set allprofiles state on | Out-Null
           ./tests/install.ps1 -Setup (Get-Item out/*.exe).FullName -App (Resolve-Path out/app).Path
+  watch:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: 渡口安装
+          path: out
+      - name: 后台看守
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          ./tests/watch.ps1 -Setup (Get-Item out/*.exe).FullName

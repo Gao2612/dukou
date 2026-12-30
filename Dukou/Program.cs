@@ -20,9 +20,9 @@ static class Program
         {
             switch (args.FirstOrDefault())
             {
-                case "--plan": return args.Length == 3 ? Plan.Read(args[1], args[2])?.Run(Firewall.Policy(), Firewall.NewRule) ?? Codes.PlanChanged : Codes.BadArguments;
+                case "--plan": return args.Length != 3 ? Codes.BadArguments : Plan.Read(args[1], args[2]) is { } plan ? Carry(plan) : Codes.PlanChanged;
                 case "--rule": return RuleCommand(args);
-                case "--pauseall": return new Plan { Clear = true }.Run(Firewall.Policy(), Firewall.NewRule);
+                case "--pauseall": return Carry(new Plan { Clear = true });
                 case "--restoreall": return RestoreCommand();
                 case "--status": return StatusCommand();
                 case "--test": return SelfTest.Run(args);
@@ -32,11 +32,14 @@ static class Program
         return Desktop();
     }
 
+    /// <summary>装了看守时，同时更新它的名单。</summary>
+    static int Carry(Plan plan) => plan.Run(Firewall.Policy(), Firewall.NewRule, WatchStore.Open());
+
     static int RuleCommand(string[] args)
     {
         if (args.Length != 3 || !int.TryParse(args[2], out int mode) || mode is < 0 or > 2) return Codes.BadArguments;
-        if (mode > 0) return new Plan { Set = [new() { File = args[1], Mode = mode }] }.Run(Firewall.Policy(), Firewall.NewRule);
-        return AppPaths.Allowed(args[1]) ? Firewall.Write(Firewall.Policy(), Firewall.NewRule, Path.GetFullPath(args[1]), 0) : Codes.Refused;
+        if (mode > 0) return Carry(new Plan { Set = [new() { File = args[1], Mode = mode }] });
+        return AppPaths.Allowed(args[1]) ? Carry(new Plan { Remove = [AppPaths.Key(args[1])] }) : Codes.Refused;
     }
 
     /// <summary>给脚本用：按当前账号的 rules.json 重写。找不到列表算失败，不能当成「没什么要恢复」。</summary>
@@ -44,10 +47,10 @@ static class Program
     {
         var items = RuleStore.Load(DataFiles.Default, null, out var problem);
         if (items == null || problem != null) return Codes.NoList;
-        var plan = new Plan();
+        var plan = new Plan { Resume = true };
         foreach (var item in items.Where(x => x.Mode != 0 && !Expiry.Passed(x.ExpiresAt)))
-            foreach (var file in AppPaths.Family(item.File).Where(x => File.Exists(x) && AppPaths.Allowed(x))) plan.Set.Add(new() { File = file, Mode = item.Mode });
-        return plan.Run(Firewall.Policy(), Firewall.NewRule);
+            foreach (var file in AppPaths.Family(item.File).Where(x => File.Exists(x) && AppPaths.Allowed(x))) plan.Set.Add(new() { File = file, Mode = item.Mode, ExpiresAt = item.ExpiresAt });
+        return Carry(plan);
     }
 
     static int StatusCommand()

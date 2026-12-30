@@ -8,6 +8,7 @@ if (Test-Path $Out) { Remove-Item -LiteralPath $Out -Recurse -Force }
 $common = '-c', 'Release', '-r', 'win-x64', '--self-contained', 'false', '-p:DebugType=none', '-nologo', '-v', 'quiet'
 function Publish { dotnet publish @args; if ($LASTEXITCODE) { throw "dotnet publish 失败（$LASTEXITCODE）" } }
 Publish "$PSScriptRoot\Dukou" @common -o $app
+Publish "$PSScriptRoot\Dukou.Keeper" @common -o $app
 # 随渡口装进去的那份不带安装内容，只管卸载。
 Publish "$PSScriptRoot\Dukou.Setup" @common "-p:PublishSingleFile=true" -o $app
 [IO.Compression.ZipFile]::CreateFromDirectory($app, $zip)

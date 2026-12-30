@@ -16,6 +16,23 @@ static class Personal
         return new[] { "Dukou.exe", "Dukou.dll", "Dukou.pdb", "Dukou.deps.json", "Dukou.runtimeconfig.json", "Dukou.Core.dll", "Dukou.Core.pdb" }.Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>还没有看守名单时，按现在的应用列表做一份；已经有名单就返回 null，更新程序不会动它。</summary>
+    public static Plan WatchedApps(out string names)
+    {
+        names = "";
+        if (WatchStore.Open()?.Read() != null) return null;
+        var existing = (Firewall.Read().Rules ?? []).Where(x => !string.IsNullOrEmpty(x.Application)).ToArray();
+        // 应用列表读不出来时，按防火墙里现有的规则找回，免得名单是空的却没人知道。
+        var items = (RuleStore.Load(DataFiles.Default, () => existing, out _) ?? []).Where(x => x.Mode != 0 && !Expiry.Passed(x.ExpiresAt)).ToArray();
+        long pause = Settings.Load(DataFiles.Default, out _).PauseUntil;
+        var plan = new Plan { Clear = pause > 0, PauseUntil = pause };
+        foreach (var item in items)
+            foreach (var file in AppPaths.Family(item.File, existing.Select(x => x.Application)).Where(x => File.Exists(x) && AppPaths.Allowed(x)))
+                if (!plan.Set.Any(x => AppPaths.Same(x.File, file))) plan.Set.Add(new() { File = file, Mode = item.Mode, ExpiresAt = item.ExpiresAt });
+        names = string.Join("\n", items.Take(8).Select(x => "  " + x.Name + "：" + x.ModeName)) + (items.Length > 8 ? "\n  ……共 " + items.Length + " 个" : "");
+        return plan;
+    }
+
     /// <summary>返回旧文件夹里没有动的、不是渡口的文件。</summary>
     public static string[] MoveToNewCopy()
     {

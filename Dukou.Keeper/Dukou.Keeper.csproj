@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 后台看守。由 Windows 定时任务以 SYSTEM 运行，跑完就退出。不接受任何外来的命令，只照 HKLM 里的名单办事。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Dukou.Keeping</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.4.0</Version>
+    <NuGetAudit>false</NuGetAudit>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AppHostDotNetSearch>Global</AppHostDotNetSearch>
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Dukou.Core\Dukou.Core.csproj" /></ItemGroup>
+</Project>

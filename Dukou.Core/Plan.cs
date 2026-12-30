@@ -8,15 +8,19 @@ namespace Dukou;
 /// </summary>
 public class Plan
 {
-    public class Entry { public string File { get; set; } public int Mode { get; set; } }
+    public class Entry { public string File { get; set; } public int Mode { get; set; } /* 见 Expiry，给看守用。 */ public long ExpiresAt { get; set; } }
 
     /// <summary>先删掉全部渡口规则（暂停）。</summary>
     public bool Clear { get; set; }
+    /// <summary>和 Clear 一起用：暂停到几点（本地时间 Ticks）；0 是一直暂停到有人恢复。</summary>
+    public long PauseUntil { get; set; }
+    /// <summary>结束暂停。</summary>
+    public bool Resume { get; set; }
     /// <summary>按规则名删除，用于解除限制和清理残留。</summary>
     public List<string> Remove { get; set; } = [];
     public List<Entry> Set { get; set; } = [];
 
-    [System.Text.Json.Serialization.JsonIgnore] public bool Empty => !Clear && Remove.Count == 0 && Set.Count == 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool Empty => !Clear && !Resume && Remove.Count == 0 && Set.Count == 0;
 
     public const int MaxBytes = 1 << 20;
 
@@ -49,18 +53,42 @@ public class Plan
     /// <summary>
     /// 在提权进程里执行。先把每一项都检查一遍，有不合规的就一条都不动；动手以后某条失败仍继续其余的，
     /// 最后返回第一个错误，多条中只有部分失败时返回 Partial。
+    /// 装了看守时，名单先改成操作之后的样子再动防火墙，没全部成功就改回去：否则看守会把刚删的规则补回来。
     /// </summary>
-    public int Run(object policy, Func<object> create)
+    public int Run(object policy, Func<object> create, IWatchStore watch = null)
     {
-        if (Remove.Any(x => !AppPaths.IsKey(x))) return Codes.Refused;
-        foreach (var e in Set) if (e?.File == null || e.Mode is < 1 or > 2 || !AppPaths.Allowed(e.File) || !File.Exists(e.File)) return Codes.Refused;
-        if (Set.Count > 0 && Firewall.Read(policy).Off) return Codes.FirewallOff;
+        if (watch == null) return Carry(policy, create, false);
+        IDisposable hold;
+        try { hold = watch.Lock(); } catch (TimeoutException) { return Codes.Busy; }
+        using (hold)
+        {
+            var before = watch.Read();
+            if (before == null || !Valid()) return Carry(policy, create, false);
+            // 重启后看守还没来得及跑：先把「本次开机内有效」的清掉，不然写名单时会被当成这次开机新加的。
+            if (before.UsesBoot && watch.Rebooted) { Keeper.Step(policy, create, watch, DateTime.UtcNow); before = watch.Read(); }
+            var after = before.With(this);
+            watch.Write(after);
+            int code = Codes.Error;
+            try { return code = Carry(policy, create, after.Paused); }
+            finally { if (code != Codes.Done) watch.Write(before); }
+        }
+    }
+
+    /// <summary>每一项都合规才动手。</summary>
+    public bool Valid() => Remove.All(AppPaths.IsKey) && Set.All(e => e?.File != null && e.Mode is 1 or 2 && AppPaths.Allowed(e.File) && File.Exists(e.File));
+
+    /// <summary>paused：暂停中的改动只记进名单，恢复时才写规则。</summary>
+    int Carry(object policy, Func<object> create, bool paused)
+    {
+        if (!Valid()) return Codes.Refused;
+        var write = paused ? [] : Set;
+        if (write.Count > 0 && Firewall.Read(policy).Off) return Codes.FirewallOff;
         int first = Codes.Done, failed = 0;
         void Note(int code) { if (code == Codes.Done) return; failed++; if (first == Codes.Done) first = code; }
         var remove = new List<string>(Remove);
         if (Clear) foreach (FirewallRule r in Firewall.Read(policy).Rules) if (!remove.Contains(r.Name)) remove.Add(r.Name);
         foreach (var key in remove) { try { Note(Firewall.Remove(policy, key)); } catch { Note(Codes.ClearFailed); } }
-        foreach (var e in Set) { try { Note(Firewall.Write(policy, create, Path.GetFullPath(e.File), e.Mode)); } catch { Note(Codes.Error); } }
-        return failed > 0 && failed < remove.Count + Set.Count ? Codes.Partial : first;
+        foreach (var e in write) { try { Note(Firewall.Write(policy, create, Path.GetFullPath(e.File), e.Mode)); } catch { Note(Codes.Error); } }
+        return failed > 0 && failed < remove.Count + write.Count ? Codes.Partial : first;
     }
 }

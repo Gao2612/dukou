@@ -44,6 +44,10 @@ public class FakeHost : IHost
     public string[] Running = [];
     public string RegionNow = "SG";
     public Action BeforeElevate;
+    /// <summary>null 表示没装看守。</summary>
+    public FakeStore Store;
+    public WatchState ReadWatch() => Store?.Read() is { } list ? new(list, Store.ReadStatus() ?? new()) : null;
+    public int Keep(DateTime utc) => Keeper.Run(Policy, () => new FakeRule(), Store, utc);
 
     public Task<int> Elevate(Plan plan)
     {
@@ -53,13 +57,27 @@ public class FakeHost : IHost
         if (ForceCode is { } code) return Task.FromResult(code);
         // 和真的一样走一遍文件与哈希。
         string folder = Directory.CreateTempSubdirectory("plan").FullName;
-        try { var args = plan.Write(folder); return Task.FromResult(Plan.Read(args[1], args[2]).Run(Policy, () => new FakeRule())); }
+        try { var args = plan.Write(folder); return Task.FromResult(Plan.Read(args[1], args[2]).Run(Policy, () => new FakeRule(), Store)); }
         finally { Directory.Delete(folder, true); }
     }
     public FirewallState ReadFirewall() => Firewall.Read(Policy);
     public string[] RunningPrograms() => Running;
     public Task<RegionResult> Region(Settings settings, bool fresh) => Task.FromResult(new RegionResult(RegionNow, "1.1.1.1"));
     public Task<string> CoreVersion() => Task.FromResult("Mihomo v1");
+}
+
+/// <summary>内存里的名单。和真的一样存成文字，读出来的是新的一份。</summary>
+public class FakeStore : IWatchStore
+{
+    string list = DataFiles.Format(new WatchList()), status;
+    public bool Held;
+    public bool Rebooted { get; set; }
+    public WatchList Read() => DataFiles.Parse<WatchList>(list);
+    public void Write(WatchList value) { Assert.True(Held); list = DataFiles.Format(value); if (value.UsesBoot) Rebooted = false; }
+    public WatchStatus ReadStatus() => status == null ? null : DataFiles.Parse<WatchStatus>(status);
+    public void WriteStatus(WatchStatus value) => status = DataFiles.Format(value);
+    public IDisposable Lock() { if (Held) throw new TimeoutException(); Held = true; return new Release(this); }
+    sealed class Release(FakeStore store) : IDisposable { public void Dispose() => store.Held = false; }
 }
 
 /// <summary>每个测试一个临时目录，里面可以造假的 EXE。</summary>

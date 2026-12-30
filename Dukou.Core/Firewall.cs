@@ -12,7 +12,7 @@ public record FirewallState(FirewallRule[] Rules, bool Off = false, bool PolicyO
 /// <summary>执行结果。前六个是 0.4 起就有的退出码，含义不能改。</summary>
 public static class Codes
 {
-    public const int Done = 0, Refused = 2, Conflict = 3, FirewallOff = 4, NotVerified = 5, Error = 10, BadArguments = 11, ClearFailed = 12, Partial = 13, NoList = 14, PlanChanged = 15;
+    public const int Done = 0, Refused = 2, Conflict = 3, FirewallOff = 4, NotVerified = 5, Error = 10, BadArguments = 11, ClearFailed = 12, Partial = 13, NoList = 14, PlanChanged = 15, Busy = 16;
 
     public static string Text(int code) => code switch
     {
@@ -26,6 +26,7 @@ public static class Codes
         NoList => "读不到应用列表",
         PlanChanged => "确认期间操作内容被改动过，已停止",
         BadArguments => "参数不对",
+        Busy => "看守正在处理，请过几秒再试",
         _ => "出现意外错误",
     } + (code == Done ? "" : "（" + code + "）");
 }
@@ -62,7 +63,7 @@ public static class Firewall
 
     static FirewallRule Snapshot(dynamic r, string name) => new(name, (string)r.ApplicationName, (string)r.RemoteAddresses, (bool)r.Enabled, (int)r.Action, (int)r.Direction, (int)r.Protocol, (int)r.Profiles);
 
-    static bool IsOff(dynamic policy)
+    public static bool IsOff(dynamic policy)
     {
         foreach (int profile in new[] { 1, 2, 4 }) if (!(bool)policy.FirewallEnabled[profile]) return true;
         return false;
@@ -75,6 +76,15 @@ public static class Firewall
     public static bool Matches(FirewallRule r, int mode) =>
         r is { Enabled: true, Action: Block, Direction: Outbound, Protocol: AnyProtocol } && (r.Profiles & AllProfiles) == AllProfiles
         && (mode == 2 ? r.Remote == AllAddresses : CoversAllButThisComputer(r.Remote));
+
+    /// <summary>这条规则在不在、对不对。按名字直接取，不用把全部规则过一遍，看守每分钟都要问。</summary>
+    public static bool Holds(object firewall, string file, int mode)
+    {
+        dynamic policy = firewall;
+        string key = AppPaths.Key(file);
+        try { FirewallRule rule = Snapshot(policy.Rules.Item(key), key); return AppPaths.Same(rule.Application, file) && Matches(rule, mode); }
+        catch { return false; }
+    }
 
     static bool CoversAllButThisComputer(string remote) =>
         !string.IsNullOrEmpty(remote) && !remote.Contains('*') && remote.Contains("0.0.0.0-126.255.255.255") && remote.Contains("128.0.0.0-255.255.255.255") && remote.Contains("::2-");
