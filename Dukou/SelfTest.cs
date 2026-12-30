@@ -33,7 +33,7 @@ static class SelfTest
         window.Say("已生效。重新打开这个应用，已连上的旧连接才会断开"); Render(window, Path.Combine(files.Root, "preview-sheet.png"));
         window.GetType().GetMethod("CloseSheet", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(window, [false]);
         ((FrameworkElement)window.FindName("Toast")).Visibility = Visibility.Collapsed;
-        foreach (bool dark in new[] { false, true }) { window.UseTheme(dark); _ = window.OpenWatch(); Render(window, Path.Combine(files.Root, "preview-watch" + (dark ? "-dark" : "") + ".png")); }
+        foreach (bool dark in new[] { false, true }) { window.UseTheme(dark); _ = window.OpenWatch(); for (int i = 0; i < 3; i++) { Render(window, Path.Combine(files.Root, "x.png")); window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Background); } Render(window, Path.Combine(files.Root, "preview-watch" + (dark ? "-dark" : "") + ".png")); }
         window.GetType().GetMethod("CloseSheet", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(window, [false]); window.UseTheme(false);
         Demo.Old = true; guard.SilentLimit = 0; Task.Run(guard.Reload).GetAwaiter().GetResult(); window.UseTheme(false); Render(window, Path.Combine(files.Root, "preview-stopped.png")); Demo.Old = false; Task.Run(guard.Reload).GetAwaiter().GetResult();
         foreach (double scale in new[] { 1.25, 1.5 }) Render(window, Path.Combine(files.Root, "preview-apps-" + (int)(scale * 100) + ".png"), scale);

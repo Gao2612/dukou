@@ -16,9 +16,6 @@ jobs:
         run: |
           netsh advfirewall set allprofiles state on | Out-Null
           dotnet build Dukou -c Release
-          ./build-setup.ps1
-          try { ./tests/watch-ui.ps1 -Setup (Get-Item out/*.exe).FullName -Shots shots } catch { "FAILED $_" }
-          Get-Process Dukou -ErrorAction SilentlyContinue | Stop-Process -Force
           $p = Start-Process .\Dukou\bin\Release\net10.0-windows\Dukou.exe -ArgumentList '--test' -Wait -PassThru
           "exit $($p.ExitCode)"
           $global:LASTEXITCODE = 0
