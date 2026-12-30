@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force $Data, $Shots | Out-Null
 $fw = New-Object -ComObject HNetCfg.FwPolicy2; $key = 'HKLM:\SOFTWARE\Dukou'
 function Rules { @($fw.Rules | Where-Object { $_.Name -like 'Dukou-*' }).Count }
 function Edit($name, [scriptblock]$change) { $v = (Get-ItemProperty $key).$name | ConvertFrom-Json; & $change $v; Set-ItemProperty $key $name ($v | ConvertTo-Json -Depth 5 -Compress) }
-function Log { Get-Content "$Data\activity.log" -Encoding utf8 }
+function Log { Get-Content "$Data\activity.log" -Encoding utf8 -ErrorAction SilentlyContinue }
 $app = "$env:PUBLIC\apps\probe.exe"; New-Item -ItemType Directory -Force (Split-Path $app) | Out-Null; Copy-Item "$env:WINDIR\System32\curl.exe" $app
 ConvertTo-Json -InputObject @(@{ File = $app; Mode = 1 }) | Set-Content "$Data\rules.json" -Encoding utf8
 '{"IntervalSeconds":5}' | Set-Content "$Data\settings.json" -Encoding utf8
