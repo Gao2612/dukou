@@ -61,7 +61,7 @@ public partial class Shell {
   if(Process.GetProcessesByName("Claude").Any(p=>f.Equals(PathOf(p),StringComparison.OrdinalIgnoreCase))){LaunchResult.Text="Claude 已在运行，未重复启动。";return;}
   StartClaude.IsEnabled=false;LaunchResult.Text="正在核对代理与出口…";
   try{
-   var v=Task.Run(Core.Version);string r=await Task.Run(Core.Region);var version=await v;SetChecks(r,version);
+   var v=Task.Run(Core.Version);string r=await Task.Run(()=>Core.Region(true));var version=await v;SetChecks(r,version);
    if(f!=client||!ClientOK(f)||!Ready(r,version,SystemProxy())){LaunchResult.Text="未通过检查，Claude 没有启动。";return;}
    if(MessageBox.Show("仅完成启动前检查，未验证应用实际走哪条线路。继续打开？\n"+f,"打开 Claude Desktop",MessageBoxButton.YesNo,MessageBoxImage.Information,MessageBoxResult.No)!=MessageBoxResult.Yes){LaunchResult.Text="已取消启动。";return;}
    if(!SystemProxy()||f!=client||!ClientOK(f)){LaunchResult.Text="设置有变化，请重新检查。";return;}

@@ -34,6 +34,11 @@ static class Core {
  public static string Log=>Path.Combine(Root,"activity.log");
  public static string SettingsFile=>Path.Combine(Root,"settings.json");
  public static Settings Settings{get;private set;}=LoadSettings();
+ // 开机时刻（本地时间）。只在启动时算一次：每次重算都会差几毫秒到几秒，而本进程运行期间不可能跨过重启。
+ // .NET 11 起 TickCount64 不再计入睡眠时间，升级目标框架前要先换掉它。
+ public static readonly long Boot=DateTime.Now.Ticks-Environment.TickCount64*TimeSpan.TicksPerMillisecond;
+ public static bool SameBoot(long saved,long boot)=>Math.Abs(boot-saved)<=TimeSpan.TicksPerMinute;
+ public static bool Expired(long e){if(e==0)return false;if(e>0)return DateTime.Now.Ticks>=e;return !SameBoot(-e,Boot);}
  static string[] CleanRegions(string[] raw){
   return (raw??new string[0]).Select(x=>(x??"").Trim().ToUpperInvariant()).Where(x=>x.Length==2&&x.All(c=>c>='A'&&c<='Z')).Distinct().ToArray();
  }
@@ -52,6 +57,7 @@ static class Core {
      if(d.ProxyPort>0&&d.ProxyPort<65536)s.ProxyPort=d.ProxyPort;
      if(d.IntervalSeconds>=5&&d.IntervalSeconds<=3600)s.IntervalSeconds=d.IntervalSeconds;
      if(d.LogMaxBytes>=1024)s.LogMaxBytes=d.LogMaxBytes;
+     if(d.PauseUntil>0&&d.PauseUntil<=DateTime.MaxValue.Ticks)s.PauseUntil=d.PauseUntil;
     }
    }
   }catch{}
@@ -94,18 +100,26 @@ static class Core {
   file=Path.GetFullPath(file);
   if((!dry&&!Allowed(file))||mode<0||mode>2||(mode>0&&!File.Exists(file)))return 2;
   string key=Key(file);
-  dynamic policy=Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2",true));
+  return Write(Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2",true)),()=>Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule",true)),key,file,mode,dry);
+ }
+ // 已有规则也要逐项写回：只改 RemoteAddresses 的话，被停用或改成"允许"的规则永远修不好。
+ public static int Write(dynamic policy,Func<object> create,string key,string file,int mode,bool dry){
   dynamic rules=policy.Rules;
   dynamic old=null;
   foreach(dynamic entry in rules)if(entry.Name==key){old=entry;break;}
   if(old!=null&&!string.Equals((string)old.ApplicationName,file,StringComparison.OrdinalIgnoreCase))return 3;
   if(mode==0){if(old!=null)rules.Remove(key);return 0;}
   foreach(int i in new[]{1,2,4})if(!(bool)policy.FirewallEnabled[i])return 4;
-  dynamic rule=old??Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule",true));
-  if(old==null){rule.Name=key;rule.ApplicationName=file;rule.Direction=2;rule.Action=0;rule.Profiles=7;rule.Protocol=256;rule.Enabled=true;}
+  // 方向或协议被改过时不在原规则上改（防火墙逐项校验，可能拒绝），备好新规则后替换。
+  bool replace=old!=null&&((int)old.Direction!=2||(int)old.Protocol!=256);
+  bool fresh=dry||old==null||replace;
+  dynamic rule=fresh?create():old;
+  if(fresh){rule.Name=key;rule.ApplicationName=file;rule.Direction=2;rule.Protocol=256;}
   rule.RemoteAddresses=mode==2?"*":"0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff";
+  rule.Action=0;rule.Profiles=7;rule.Enabled=true;
   if(dry)return string.IsNullOrEmpty((string)rule.RemoteAddresses)?6:0;
-  if(old==null)rules.Add(rule);
+  if(replace)rules.Remove(key);
+  if(fresh)rules.Add(rule);
   dynamic check=rules.Item(key);
   return check.Enabled&&check.Direction==2&&check.Action==0?0:5;
  }
@@ -134,8 +148,9 @@ static class Core {
   try{
    if(!File.Exists(Store))return 0;
    var list=JsonSerializer.Deserialize<List<Item>>(File.ReadAllText(Store))??new();
-   foreach(var it in list){if(it.Mode>0&&File.Exists(it.File)){int rc=Set(it.File,it.Mode);if(rc!=0)return 13;}}
-   return 0;
+   int failed=0;
+   foreach(var it in list)if(it.Mode>0&&File.Exists(it.File)){try{if(Set(it.File,it.Mode)!=0)failed++;}catch{failed++;}}
+   return failed==0?0:13;
   }catch{return 14;}
  }
  public static async Task<string> Version(){
@@ -151,12 +166,29 @@ static class Core {
   }
   return "控制接口不可用";
  }
- public static async Task<string> Region(){
+ public static async Task<string> Region(bool fresh=false){
   using var h=new HttpClientHandler{Proxy=new WebProxy(ProxyUrl),UseProxy=true,AllowAutoRedirect=false};
   using var http=new HttpClient(h){Timeout=TimeSpan.FromSeconds(6)};
-  async Task<string> Read(string url){try{var s=(await http.GetStringAsync(url)).Trim();if(url.Contains("cloudflare")){var line=s.Split('\n').FirstOrDefault(x=>x.StartsWith("loc=",StringComparison.Ordinal));if(line==null)return "";s=line[4..].Trim();}return System.Text.RegularExpressions.Regex.IsMatch(s,"^[A-Z]{2}$")?s:"";}catch{return "";}}
-  var codes=await Task.WhenAll(Read("https://ipinfo.io/country"),Read("https://www.cloudflare.com/cdn-cgi/trace"));
-  var valid=codes.Where(x=>x!="").Distinct().ToArray();return valid.Length==0?"无法确认":string.Join(" / ",valid);
+  async Task<string> Get(string url){try{return (await http.GetStringAsync(url)).Trim();}catch{return "";}}
+  var trace=(await Get("https://www.cloudflare.com/cdn-cgi/trace")).Split('\n');
+  string Field(string name)=>trace.FirstOrDefault(x=>x.StartsWith(name,StringComparison.Ordinal))?[name.Length..].Trim()??"";
+  string ip=Field("ip="),cloudflare=Code(Field("loc="));
+  // ipinfo 免登录每个出口 IP 每天约 1000 次，30 秒一查会用完；出口 IP 没变时沿用 5 分钟内的结果。
+  var last=lastIpinfo;
+  if(!fresh&&last!=null&&ip!=""&&last.Ip==ip&&Environment.TickCount64-last.At<300000)return JoinRegions(last.Code,cloudflare);
+  string ipinfo=Code(await Get("https://ipinfo.io/country"));
+  lastIpinfo=ip!=""&&ipinfo!=""?new IpinfoHit(ip,ipinfo,Environment.TickCount64):null;
+  return JoinRegions(ipinfo,cloudflare);
+ }
+ record IpinfoHit(string Ip,string Code,long At);
+ static IpinfoHit lastIpinfo;
+ static string Code(string s)=>System.Text.RegularExpressions.Regex.IsMatch(s,"^[A-Z]{2}$")?s:"";
+ // 两个来源都要有结果。只有一个有结果时带上说明返回，RegionOk() 因此不会通过。
+ public static string JoinRegions(string ipinfo,string cloudflare){
+  if(ipinfo==""&&cloudflare=="")return "无法确认";
+  if(ipinfo=="")return cloudflare+" / ipinfo 无结果";
+  if(cloudflare=="")return ipinfo+" / Cloudflare 无结果";
+  return ipinfo==cloudflare?ipinfo:ipinfo+" / "+cloudflare;
  }
  public static string Adapter(){
   try{return NetworkInterface.GetAllNetworkInterfaces().FirstOrDefault(n=>n.OperationalStatus==OperationalStatus.Up&&(n.NetworkInterfaceType==NetworkInterfaceType.Wireless80211||n.NetworkInterfaceType==NetworkInterfaceType.Ethernet)&&n.GetIPProperties().GatewayAddresses.Count>0)?.Name??"未检测到网关";}catch{return "网卡未知";}
