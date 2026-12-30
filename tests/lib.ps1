@@ -20,23 +20,21 @@ Set-LocalUser dukou-plain -Password $Secure
 Add-LocalGroupMember -SID S-1-5-32-545 -Member dukou-plain -ErrorAction SilentlyContinue
 $Plain = [pscredential]::new("$env:COMPUTERNAME\dukou-plain", $Secure)
 
-# 以那个账户跑一段 PowerShell，返回它输出的文字。
-function AsPlain([scriptblock]$Script) {
-    $id = [guid]::NewGuid().ToString('N'); $out = "$env:PUBLIC\$id.txt"
-    $code = "try { `$r = & { $Script } 2>&1 | Out-String } catch { `$r = 'ERROR ' + `$_ }; Set-Content -LiteralPath '$out' -Value (""user="" + [Environment]::UserName + ""`n"" + `$r) -Encoding utf8"
-    Start-Process powershell.exe -Credential $Plain -WorkingDirectory "$env:SystemDrive\" -Wait -WindowStyle Hidden -ArgumentList '-NoProfile', '-EncodedCommand', ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($code)))
+# 换一个身份跑一段 PowerShell，返回它输出的文字。$Start 收到脚本文件的路径，负责用那个身份启动它。
+function As([scriptblock]$Script, [scriptblock]$Start, [string]$Expect) {
+    $id = [guid]::NewGuid().ToString('N'); $out = "$env:PUBLIC\$id.txt"; $file = "$env:PUBLIC\$id.ps1"
+    Set-Content -LiteralPath $file -Encoding utf8BOM -Value "`$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators'); try { `$r = & { $Script } 2>&1 | Out-String } catch { `$r = 'ERROR ' + `$_ }; Set-Content -LiteralPath '$out.tmp' -Value (""user="" + [Environment]::UserName + "" admin="" + `$admin + ""`n"" + `$r) -Encoding utf8; Move-Item -LiteralPath '$out.tmp' '$out'"
+    & $Start $file | Out-Null
+    for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $out); $i++) { Start-Sleep -Milliseconds 200 }
     $text = Get-Content -LiteralPath $out -Raw -Encoding utf8
-    if ($text -notmatch 'user=dukou-plain') { throw "没能以普通账户运行：$text" }
+    if ($text -notmatch $Expect) { throw "身份不对：$text" }
     $text
 }
-
+# 另一个没有管理员权限的账户。
+function AsPlain([scriptblock]$Script) {
+    As $Script { param($f) Start-Process powershell.exe -Credential $Plain -WorkingDirectory "$env:SystemDrive\" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File $f" } 'user=dukou-plain admin=False'
+}
 # 同一个用户，但去掉管理员身份：和平时没点管理员窗口的程序一样。
 function AsMeUnelevated([scriptblock]$Script) {
-    $id = [guid]::NewGuid().ToString('N'); $out = "$env:PUBLIC\$id.txt"; $file = "$env:PUBLIC\$id.ps1"
-    Set-Content -LiteralPath $file -Encoding utf8 -Value "`$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators'); try { `$r = & { $Script } 2>&1 | Out-String } catch { `$r = 'ERROR ' + `$_ }; Set-Content -LiteralPath '$out.tmp' -Value (""user="" + [Environment]::UserName + "" admin="" + `$admin + ""`n"" + `$r) -Encoding utf8; Move-Item -LiteralPath '$out.tmp' '$out'"
-    runas.exe /trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file" | Out-Null
-    for ($i = 0; $i -lt 150 -and -not (Test-Path -LiteralPath $out); $i++) { Start-Sleep -Milliseconds 200 }
-    $text = Get-Content -LiteralPath $out -Raw -Encoding utf8
-    if ($text -notmatch 'admin=False') { throw "没能去掉管理员身份：$text" }
-    $text
+    As $Script { param($f) runas.exe /trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $f" } "user=$([Environment]::UserName) admin=False"
 }
