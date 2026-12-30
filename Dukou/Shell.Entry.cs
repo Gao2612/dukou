@@ -19,7 +19,9 @@ public partial class Shell
     async Task CheckEntry(bool fresh)
     {
         using var clash = await WindowsHost.Clash();
-        await entry.Tick(clash, guard.Settings, guard.Items.ToArray(), guard.Targets, fresh);
+        // 找 Clash Verge 的目录要扫一遍进程，还要读写文件，放到后台做；路径先在这里取好。
+        var items = guard.Items.ToDictionary(x => x, guard.Targets);
+        await Task.Run(() => entry.Tick(clash, guard.Settings, [.. items.Keys], x => items[x], fresh));
         ShowEntry();
     }
 
