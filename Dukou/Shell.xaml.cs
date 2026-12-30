@@ -33,6 +33,7 @@ public partial class Shell:Window {
  bool busy,applying,regionReady,resumeAsked;int bad;string previous="";string lastCheck="";
  RuleInfo[] rules;Dictionary<string,RuleInfo> ruleByKey=new();
  UndoInfo lastUndo;
+ readonly HashSet<Item> expireAsked=new(); // 到期后已请求过解除的条目：每次运行只弹一次管理员窗口
  class UndoInfo{public string File;public int Mode;public bool ExitOnFault;public long ExpiresAt;}
  Item Current=>Rows.SelectedItem as Item;
  [STAThread] public static int Main(string[] a){
@@ -165,7 +166,7 @@ public partial class Shell:Window {
  void RefreshAudit(){Audit();Actual.Text=RuleState(Current);DetailInfo.Text=DetailLine(Current);var o=OrphanText();OrphansText.Text=o;Orphans.Visibility=o==""?Visibility.Collapsed:Visibility.Visible;}
  string DetailLine(Item a){
   var s="上次检测 "+(string.IsNullOrEmpty(lastCheck)?"—":lastCheck)+" · 允许地区 "+Core.ActiveName+" · 连续异常 "+bad+" 次";
-  if(a!=null&&a.ExpiresAt!=0)s+=" · 有效期 "+ExpiryTextLong(a.ExpiresAt);
+  if(a!=null&&a.ExpiresAt!=0)s+=" · 有效期 "+(a.Mode!=0&&Core.Expired(a.ExpiresAt)?"已到期，限制还没解除。选「跟随系统」再点「应用规则」即可解除":ExpiryTextLong(a.ExpiresAt));
   return s;
  }
  void CleanOrphans(object o,RoutedEventArgs e){
@@ -215,7 +216,7 @@ public partial class Shell:Window {
    var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--rule");p.ArgumentList.Add(a.File);p.ArgumentList.Add(m.ToString());
    using var child=Process.Start(p);await child.WaitForExitAsync();if(child.ExitCode!=0)throw new Exception("未能确认规则，请检查防火墙及权限。错误码 "+child.ExitCode);
    lastUndo=new UndoInfo{File=a.File,Mode=a.Mode,ExitOnFault=a.ExitOnFault,ExpiresAt=a.ExpiresAt};
-   a.Mode=m;a.ExitOnFault=k;a.ExpiresAt=m==0?0:exp;bad=0;Save();UpdateList(a);Note(a.Name+" · "+a.Status+(exp!=0&&m!=0?" · "+ExpiryTextLong(exp):""));Result.Text="已保存。建议重新打开目标应用使连接重建。可点「撤销上一步」恢复。";
+   a.Mode=m;a.ExitOnFault=k;a.ExpiresAt=m==0?0:exp;expireAsked.Remove(a);bad=0;Save();UpdateList(a);Note(a.Name+" · "+a.Status+(exp!=0&&m!=0?" · "+ExpiryTextLong(exp):""));Result.Text="已保存。建议重新打开目标应用使连接重建。可点「撤销上一步」恢复。";
   }catch(Exception ex){Result.Text=ex.Message;}finally{IsEnabled=true;applying=false;}
  }
  async void Undo(object o,RoutedEventArgs e){
@@ -225,7 +226,7 @@ public partial class Shell:Window {
   try{
    var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--rule");p.ArgumentList.Add(u.File);p.ArgumentList.Add(u.Mode.ToString());
    using var child=Process.Start(p);await child.WaitForExitAsync();if(child.ExitCode!=0)throw new Exception("未能恢复规则，错误码 "+child.ExitCode);
-   a.Mode=u.Mode;a.ExitOnFault=u.ExitOnFault;a.ExpiresAt=u.ExpiresAt;Save();UpdateList(a);lastUndo=null;UndoBtn.IsEnabled=false;Note(a.Name+" · 已撤销为 "+toText);Result.Text="已撤销。";
+   a.Mode=u.Mode;a.ExitOnFault=u.ExitOnFault;a.ExpiresAt=u.ExpiresAt;expireAsked.Remove(a);Save();UpdateList(a);lastUndo=null;UndoBtn.IsEnabled=false;Note(a.Name+" · 已撤销为 "+toText);Result.Text="已撤销。";
   }catch(Exception ex){Result.Text=ex.Message;}
  }
  void Log(object o,RoutedEventArgs e){
@@ -241,9 +242,11 @@ public partial class Shell:Window {
  if(busy)return;busy=true;try{
   // 暂停记录只在恢复成功后清除（见 Resume）。自动恢复每次运行只请求一次管理员权限，没成就等用户点「恢复限制」或下次打开。
   if(Core.Settings.PauseUntil>0&&DateTime.Now.Ticks>=Core.Settings.PauseUntil&&!resumeAsked){resumeAsked=true;await Resume(false);}
-  var expiring=items.Where(x=>x.Mode!=0&&Core.Expired(x.ExpiresAt)).ToArray();
+  var expiring=items.Where(x=>x.Mode!=0&&Core.Expired(x.ExpiresAt)&&expireAsked.Add(x)).ToArray();
   foreach(var it in expiring){
-   try{var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--rule");p.ArgumentList.Add(it.File);p.ArgumentList.Add("0");using var ch=Process.Start(p);await ch.WaitForExitAsync();if(ch.ExitCode==0){it.Mode=0;it.ExitOnFault=false;it.ExpiresAt=0;Note(it.Name+" · 临时规则到期，已恢复跟随系统");}}catch{}
+   string error=null;
+   try{var p=new ProcessStartInfo(Environment.ProcessPath){UseShellExecute=true,Verb="runas"};p.ArgumentList.Add("--rule");p.ArgumentList.Add(it.File);p.ArgumentList.Add("0");using var ch=Process.Start(p);await ch.WaitForExitAsync();if(ch.ExitCode==0){it.Mode=0;it.ExitOnFault=false;it.ExpiresAt=0;expireAsked.Remove(it);Note(it.Name+" · 临时规则到期，已恢复跟随系统");}else error="错误码 "+ch.ExitCode;}catch(Exception ex){error=ex.Message;}
+   if(error!=null){Note(it.Name+" · 临时规则到期，未能解除："+error);tray.ShowBalloonTip(4000,"渡口",it.Name+" 的临时规则已到期，但还没解除。请在渡口选「跟随系统」再点「应用规则」。",Forms.ToolTipIcon.Warning);}
   }
   if(expiring.Length>0){Save();UpdateList(Current);}
   var t=Task.Run(Core.Version);var region=await Task.Run(()=>Core.Region());var core=await t;SetChecks(region,core);bool ok=Core.RegionOk(region);lastCheck=DateTime.Now.ToString("HH:mm:ss");
