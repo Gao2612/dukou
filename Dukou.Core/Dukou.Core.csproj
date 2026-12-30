@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 不依赖界面的全部逻辑。目标框架不带 -windows，Linux 上也能跑单元测试；碰 Windows 接口的地方都单独标了出来。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Dukou</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <Version>0.5.0</Version>
+  </PropertyGroup>
+</Project>
