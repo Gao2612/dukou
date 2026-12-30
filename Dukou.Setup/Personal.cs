@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
 namespace Dukou.Setup;
 
 /// <summary>用户自己目录里的收尾，用普通权限做：删掉旧位置的程序文件，把指向它的快捷方式改到新位置。</summary>
@@ -35,22 +38,58 @@ static class Personal
     }
 }
 
+/// <summary>读写快捷方式。不用 WScript.Shell：它不认系统语言以外的文字，非中文 Windows 上连「渡口.lnk」都存不了。</summary>
 static class Shortcuts
 {
-    static dynamic Open(string link) => ((dynamic)Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true))).CreateShortcut(link);
-
-    public static void Create(string link, string target, string description)
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLink
     {
-        dynamic s = Open(link);
-        s.TargetPath = target; s.WorkingDirectory = Path.GetDirectoryName(target); s.Description = description;
-        s.Save();
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, IntPtr find, uint flags);
+        void GetIDList(out IntPtr id);
+        void SetIDList(IntPtr id);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder text, int size);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder folder, int size);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string folder);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder arguments, int size);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void GetHotkey(out short key);
+        void SetHotkey(short key);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int size, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string file, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
     }
 
-    public static void Retarget(string link, string from, string to)
+    static IShellLink New() => (IShellLink)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046"), true));
+
+    static void Point(IShellLink link, string target)
     {
-        dynamic s = Open(link);
-        if (!AppPaths.Same((string)s.TargetPath, from)) return;
-        s.TargetPath = to; s.WorkingDirectory = Path.GetDirectoryName(to); s.IconLocation = to + ",0";
-        s.Save();
+        link.SetPath(target);
+        link.SetWorkingDirectory(Path.GetDirectoryName(target));
+        link.SetIconLocation(target, 0);
+    }
+
+    public static void Create(string file, string target, string description)
+    {
+        var link = New();
+        Point(link, target);
+        link.SetDescription(description);
+        ((IPersistFile)link).Save(file, true);
+    }
+
+    public static void Retarget(string file, string from, string to)
+    {
+        const int ReadWrite = 2, RawPath = 4;
+        var link = New();
+        ((IPersistFile)link).Load(file, ReadWrite);
+        var target = new StringBuilder(1024);
+        link.GetPath(target, target.Capacity, IntPtr.Zero, RawPath);
+        if (!AppPaths.Same(Environment.ExpandEnvironmentVariables(target.ToString()), from)) return;
+        Point(link, to);
+        ((IPersistFile)link).Save(file, true);
     }
 }

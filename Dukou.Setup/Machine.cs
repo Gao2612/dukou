@@ -55,9 +55,17 @@ static class Machine
         bool replacing = Directory.Exists(Folder);
         try { if (replacing) Directory.Move(Folder, old); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Delete(fresh); return SetupCodes.InUse; }
-        try { Directory.Move(fresh, Folder); }
-        catch { if (replacing) Directory.Move(old, Folder); throw; }
-        Register();
+        try
+        {
+            Directory.Move(fresh, Folder);
+            Register();
+        }
+        catch
+        {
+            Delete(Folder);
+            if (replacing) Directory.Move(old, Folder);
+            throw;
+        }
         try { Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return Codes.Done;
     }
