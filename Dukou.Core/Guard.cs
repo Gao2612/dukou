@@ -9,6 +9,8 @@ public interface IHost
     string[] RunningPrograms();
     Task<RegionResult> Region(Settings settings, bool fresh);
     Task<string> CoreVersion();
+    /// <summary>后台看守的名单和记录；没装看守时是 null。</summary>
+    WatchState ReadWatch() => null;
 }
 
 /// <summary>一次操作的结果。Declined 表示用户没有同意管理员确认。</summary>
@@ -28,6 +30,7 @@ public sealed class Guard
     readonly HashSet<AppRule> expiryAsked = [];
     readonly List<string> startup = [];
     bool resumeAsked;
+    long? silentSince, staleSince;
     string lastRegion = "";
     HashSet<string> uncovered = [];
     Dictionary<AppRule, string[]> targets = [];
@@ -43,6 +46,12 @@ public sealed class Guard
     public FaultTracker Faults { get; } = new();
     public CheckResult Last { get; private set; }
     public bool FirstRun { get; }
+    /// <summary>后台看守的情况；null 表示没装。</summary>
+    public WatchState Watch { get; private set; }
+    /// <summary>记录连着多少毫秒是旧的，才算看守停了。</summary>
+    public int SilentLimit { get; set; } = 120000;
+    /// <summary>看守装了而且在跑：到点恢复、到期解除、规则补回都归它，渡口不用再弹管理员窗口。</summary>
+    public bool Watched => Watch != null && staleSince == null;
     public bool Busy => gate.CurrentCount == 0;
     public bool CanUndo => undo != null && Find(undo.File) != null;
     /// <summary>启动时发现的问题，要让用户看到。</summary>
@@ -60,6 +69,16 @@ public sealed class Guard
         FirstRun = items == null;
         Items = items ?? [];
         foreach (var text in startup) Log.Add(text);
+        ReadWatch();
+    }
+
+    /// <summary>电脑刚从睡眠醒来时记录一定是旧的，所以要连着两分钟没动静才算看守停了。</summary>
+    void ReadWatch()
+    {
+        Watch = host.ReadWatch();
+        if (Watch == null || Watch.Fresh(DateTime.UtcNow)) { silentSince = staleSince = null; return; }
+        silentSince ??= Environment.TickCount64;
+        if (staleSince == null && Environment.TickCount64 - silentSince >= SilentLimit) { staleSince = silentSince; Log.Add("后台看守没有在运行，先由渡口自己处理"); }
     }
 
     public AppRule Find(string file) => Items.FirstOrDefault(x => AppPaths.Same(x.File, file)) ?? Items.FirstOrDefault(x => AppPaths.SameApp(x.File, file));
@@ -78,6 +97,7 @@ public sealed class Guard
             var running = host.RunningPrograms();
             return (host.ReadFirewall(), running, items.ToDictionary(x => x, x => AppPaths.Family(x.File, running)));
         });
+        ReadWatch();
     }
 
     public AppRule Add(string file)
@@ -136,14 +156,16 @@ public sealed class Guard
         try { return await host.Elevate(plan); } finally { await Reload(); }
     }
 
-    void AddTo(Plan plan, AppRule item, int mode)
+    void AddTo(Plan plan, AppRule item, int mode, long expiresAt = 0)
     {
         var usable = Usable(item);
         var keep = mode == 0 ? [] : usable.Select(AppPaths.Key).ToArray();
-        if (mode != 0) foreach (var file in usable) plan.Set.Add(new() { File = file, Mode = mode });
+        if (mode != 0) foreach (var file in usable) plan.Set.Add(new() { File = file, Mode = mode, ExpiresAt = expiresAt });
         // 顺带清掉同一应用旧版本位置上的规则。
         foreach (var r in State.Rules ?? [])
             if (!keep.Contains(r.Name) && (r.Name == AppPaths.Key(item.File) || AppPaths.SameApp(item.File, r.Application)) && !plan.Remove.Contains(r.Name)) plan.Remove.Add(r.Name);
+        // 看守的名单里也要拿掉，不然它会把规则补回来。
+        foreach (var name in (Watch?.For(item) ?? []).Select(x => AppPaths.Key(x.File))) if (!keep.Contains(name) && !plan.Remove.Contains(name)) plan.Remove.Add(name);
         // 读不到防火墙时不知道有没有规则，解除时照名字删一遍，不存在也不算错。
         if (mode == 0 && State.Rules == null) foreach (var file in Targets(item)) plan.Remove.Add(AppPaths.Key(file));
     }
@@ -169,11 +191,12 @@ public sealed class Guard
     async Task<Outcome> Change(AppRule item, int mode, bool exitOnFault, long expiresAt)
     {
         if (mode != 0 && Usable(item).Length == 0) return new(false, "程序已不存在，或者不允许限制");
-        if (!Settings.Paused)
+        // 装了看守时，暂停中的改动也要记进它的名单，不然到点恢复的是改之前的样子。
+        if (!Settings.Paused || Watch != null)
         {
             await Reload();
             var plan = new Plan();
-            AddTo(plan, item, mode);
+            AddTo(plan, item, mode, expiresAt);
             int code = await Run(plan);
             if (code != Codes.Done) return new(false, "没有改成：" + Codes.Text(code));
         }
@@ -226,7 +249,7 @@ public sealed class Guard
         string saved = TrySaveSettings();
         if (saved != null) { Settings.PauseUntil = before; return new(false, "没有暂停。" + saved); }
         int code = -1;
-        try { code = await Run(new Plan { Clear = true }); }
+        try { code = await Run(new Plan { Clear = true, PauseUntil = Settings.PauseUntil }); }
         finally { if (code != Codes.Done) { Settings.PauseUntil = before; TrySaveSettings(); } }
         if (code != Codes.Done) return new(false, "没有暂停：" + Codes.Text(code));
         resumeAsked = false;
@@ -239,9 +262,9 @@ public sealed class Guard
     async Task<Outcome> ResumeCore(bool byUser)
     {
         await Reload();
-        var plan = new Plan();
+        var plan = new Plan { Resume = Watch != null };
         var expired = Items.Where(x => x.Mode != 0 && Expiry.Passed(x.ExpiresAt)).ToArray();
-        foreach (var item in Items.Except(expired).Where(x => x.Mode != 0)) AddTo(plan, item, item.Mode);
+        foreach (var item in Items.Except(expired).Where(x => x.Mode != 0)) AddTo(plan, item, item.Mode, item.ExpiresAt);
         foreach (var item in expired) AddTo(plan, item, 0);
         int code = await Run(plan);
         if (code != Codes.Done) return new(false, "限制没有全部恢复：" + Codes.Text(code));
@@ -267,6 +290,8 @@ public sealed class Guard
     /// </summary>
     public async Task<string[]> Due()
     {
+        Follow();
+        if (Watched) return [];
         var notices = new List<string>();
         if (Settings.Paused && DateTime.Now.Ticks >= Settings.PauseUntil && !resumeAsked && !Busy)
         {
@@ -298,6 +323,21 @@ public sealed class Guard
         return [.. notices];
     }
 
+    /// <summary>看守已经做完的事，照着更新应用列表和暂停记录。</summary>
+    void Follow()
+    {
+        if (Busy) return;
+        ReadWatch();
+        if (Watch == null) return;
+        var done = Items.Where(x => x.Mode != 0 && Expiry.Passed(x.ExpiresAt) && !Watch.For(x).Any()).ToArray();
+        foreach (var item in done) { Release(item); Log.Add(item.Name + " · 临时规则到期，看守已解除限制"); }
+        if (done.Length > 0 && TrySave() is { } problem) Log.Add("应用列表没能保存，失败原因：" + problem);
+        if (!Settings.Paused || Watch.List.Paused) return;
+        Settings.PauseUntil = 0;
+        TrySaveSettings();
+        Log.Add("暂停到期 · 看守已恢复全部限制");
+    }
+
     /// <summary>核对规则，返回新出现的「程序更新后没管到」提醒；同一应用在补上之前只提醒一次。</summary>
     public async Task<string[]> Reconcile()
     {
@@ -327,8 +367,8 @@ public sealed class Guard
     public string ExitWarning()
     {
         var reasons = new List<string>();
-        if (Settings.Paused) reasons.Add("现在是暂停中，关掉渡口后到点也不会恢复限制，要等下次打开");
-        if (Items.Any(x => x.Mode != 0 && x.ExpiresAt > 0)) reasons.Add("有临时规则，到期后要等下次打开渡口才会解除");
+        if (Settings.Paused && !Watched) reasons.Add("现在是暂停中，关掉渡口后到点也不会恢复限制，要等下次打开");
+        if (!Watched && Items.Any(x => x.Mode != 0 && x.ExpiresAt > 0)) reasons.Add("有临时规则，到期后要等下次打开渡口才会解除");
         if (Items.Any(x => x.Mode == 1 && x.ExitOnFault)) reasons.Add("出口异常时不会再请应用退出");
         return reasons.Count == 0 ? null : string.Join("；\n", reasons) + "。" + (Settings.Paused ? "" : "\n\n防火墙里的规则仍然生效。") + "\n\n继续退出？";
     }

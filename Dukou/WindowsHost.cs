@@ -32,6 +32,11 @@ sealed class WindowsHost : IHost
     }
 
     public FirewallState ReadFirewall() => Firewall.Read();
+    public WatchState ReadWatch()
+    {
+        try { return WatchStore.Open() is { } store && store.Read() is { } list ? new(list, store.ReadStatus() ?? new()) : null; }
+        catch { return null; }
+    }
     public string[] RunningPrograms() => [.. Programs().Select(x => x.Path).Distinct(StringComparer.OrdinalIgnoreCase)];
     public Task<RegionResult> Region(Settings settings, bool fresh) => probe.Check("http://" + settings.ProxyAddress, fresh);
 
