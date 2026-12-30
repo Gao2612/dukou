@@ -38,8 +38,8 @@ static class Program
         {
             switch (args.FirstOrDefault())
             {
-                case "--apply-install": return Machine.Install();
-                case "--apply-uninstall": return Machine.Uninstall(args.Contains("--clear-rules"));
+                case "--apply-install": return Machine.Logged(Machine.Install);
+                case "--apply-uninstall": return Machine.Logged(() => Machine.Uninstall(args.Contains("--clear-rules")));
                 case "--uninstall": return Uninstall(args.Contains("--clear-rules"));
             }
             return Machine.HasPayload ? Install() : Uninstall(false);
@@ -57,7 +57,7 @@ static class Program
         if (!quiet && MessageBox.Show(text, "安装渡口", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return SetupCodes.Declined;
         if (!WaitUntilClosed()) return SetupCodes.InUse;
         int code = Elevate("--apply-install");
-        if (code != Codes.Done) return Finish(code, "没有装上：" + SetupCodes.Text(code) + "。原来的渡口没有动。");
+        if (code != Codes.Done) return Finish(code, "没有装上：" + SetupCodes.Text(code) + "。" + (code == Codes.Error ? "\n\n详情：" + Machine.ErrorLog : ""));
         var left = Personal.MoveToNewCopy();
         if (!quiet)
         {

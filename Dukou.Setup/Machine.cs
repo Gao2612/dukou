@@ -1,7 +1,7 @@
-using System.ComponentModel;
 using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Win32;
 namespace Dukou.Setup;
@@ -21,6 +21,15 @@ static class Machine
     public static string Version => Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
     public static bool HasPayload => Assembly.GetExecutingAssembly().GetManifestResourceInfo("payload.zip") != null;
 
+    public static string ErrorLog => Path.Combine(ProgramFiles, "Dukou-安装出错.txt");
+
+    /// <summary>提权的这一半没有界面，出错的原因写在旁边，成功后删掉。</summary>
+    public static int Logged(Func<int> work)
+    {
+        try { int code = work(); if (code == Codes.Done) File.Delete(ErrorLog); return code; }
+        catch (Exception e) { try { File.WriteAllText(ErrorLog, DateTime.Now + "\r\n" + e); } catch { } return Codes.Error; }
+    }
+
     static bool IsAdministrator
     {
         get { using var me = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); }
@@ -39,7 +48,9 @@ static class Machine
         {
             if (payload == null) return SetupCodes.NoPayload;
             using var zip = new ZipArchive(payload);
+            Protect(Directory.CreateDirectory(fresh));
             zip.ExtractToDirectory(fresh);
+            foreach (var entry in new DirectoryInfo(fresh).EnumerateFileSystemInfos("*", SearchOption.AllDirectories)) Own(entry);
         }
         bool replacing = Directory.Exists(Folder);
         try { if (replacing) Directory.Move(Folder, old); }
@@ -49,6 +60,26 @@ static class Machine
         Register();
         try { Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return Codes.Done;
+    }
+
+    static readonly SecurityIdentifier Administrators = new(WellKnownSidType.BuiltinAdministratorsSid, null);
+
+    /// <summary>
+    /// 只有系统和管理员能改，其他人只能读和运行。不沿用 Program Files 的默认权限：
+    /// 默认会给「创建者」完全控制，而创建者就是平时登录的这个用户，他的普通程序也就能改了。
+    /// </summary>
+    static void Protect(DirectoryInfo folder)
+    {
+        var security = new DirectorySecurity();
+        security.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;AC)");
+        folder.SetAccessControl(security);
+    }
+
+    /// <summary>所有者永远能改权限，所以每个文件的所有者也要是管理员组。</summary>
+    static void Own(FileSystemInfo entry)
+    {
+        if (entry is DirectoryInfo folder) { var s = folder.GetAccessControl(); s.SetOwner(Administrators); folder.SetAccessControl(s); }
+        else if (entry is FileInfo file) { var s = file.GetAccessControl(); s.SetOwner(Administrators); file.SetAccessControl(s); }
     }
 
     static void Register()

@@ -29,3 +29,14 @@ function AsPlain([scriptblock]$Script) {
     if ($text -notmatch 'user=dukou-plain') { throw "没能以普通账户运行：$text" }
     $text
 }
+
+# 同一个用户，但去掉管理员身份：和平时没点管理员窗口的程序一样。
+function AsMeUnelevated([scriptblock]$Script) {
+    $id = [guid]::NewGuid().ToString('N'); $out = "$env:PUBLIC\$id.txt"; $file = "$env:PUBLIC\$id.ps1"
+    Set-Content -LiteralPath $file -Encoding utf8 -Value "`$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole('Administrators'); try { `$r = & { $Script } 2>&1 | Out-String } catch { `$r = 'ERROR ' + `$_ }; Set-Content -LiteralPath '$out.tmp' -Value (""user="" + [Environment]::UserName + "" admin="" + `$admin + ""`n"" + `$r) -Encoding utf8; Move-Item -LiteralPath '$out.tmp' '$out'"
+    runas.exe /trustlevel:0x20000 "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $file" | Out-Null
+    for ($i = 0; $i -lt 150 -and -not (Test-Path -LiteralPath $out); $i++) { Start-Sleep -Milliseconds 200 }
+    $text = Get-Content -LiteralPath $out -Raw -Encoding utf8
+    if ($text -notmatch 'admin=False') { throw "没能去掉管理员身份：$text" }
+    $text
+}

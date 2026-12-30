@@ -17,7 +17,8 @@ Section '安装，环境变量里放上捣乱的值'
 $env:DOTNET_STARTUP_HOOKS = 'C:\nowhere\evil.dll'; $env:DOTNET_ROOT = 'C:\nowhere'
 $code = Run $Setup --install --quiet
 $env:DOTNET_STARTUP_HOOKS = $null; $env:DOTNET_ROOT = $null
-Check '安装返回 0' ($code -eq 0) $code
+Check '安装返回 0' ($code -eq 0) "$code $(Get-Content "$env:ProgramFiles\Dukou-安装出错.txt" -Raw -ErrorAction SilentlyContinue)"
+if ($code) { Finish }
 $same = Get-ChildItem $App -File | Where-Object { (Get-FileHash $_).Hash -ne (Get-FileHash "$Folder\$($_.Name)" -ErrorAction SilentlyContinue).Hash }
 Check '装进去的文件和打包的一样' (-not $same) "$same"
 Check '没有留下临时文件夹' (-not (Test-Path "$Folder.new") -and -not (Test-Path "$Folder.old"))
@@ -31,6 +32,10 @@ Check '应用列表没动' ((Get-Content "$Data\rules.json" -Raw).Trim() -eq '[]
 Check '装好的渡口能跑自检' ((Run "$Folder\Dukou.exe" --test) -eq 0)
 
 Section '普通权限改不了装好的程序'
+$owners = Get-ChildItem $Folder -Recurse -Force | ForEach-Object { (Get-Acl $_.FullName).Owner } | Sort-Object -Unique
+Check '所有者是管理员组，不是当前用户' ("$owners" -eq 'BUILTIN\Administrators' -and (Get-Acl $Folder).Owner -eq 'BUILTIN\Administrators') "$owners"
+$r = AsMeUnelevated { Set-Content 'C:\Program Files\Dukou\Dukou.exe' x; Remove-Item 'C:\Program Files\Dukou\Dukou.dll'; icacls 'C:\Program Files\Dukou' /grant 'Everyone:F'; icacls 'C:\Program Files\Dukou\Dukou.dll' /grant 'Everyone:F'; New-Item 'C:\Program Files\Dukou\evil.dll' }
+Check '同一个用户，没提权时也改不了' ((Test-Path "$Folder\Dukou.dll") -and -not (Test-Path "$Folder\evil.dll") -and (Get-Item "$Folder\Dukou.exe").Length -gt 1000 -and (icacls $Folder) -notmatch 'Everyone') $r
 $r = AsPlain { Set-Content 'C:\Program Files\Dukou\Dukou.exe' x; if ($?) { 'WROTE' }; Remove-Item 'C:\Program Files\Dukou\Dukou.dll'; Rename-Item 'C:\Program Files\Dukou' D2; New-Item 'C:\Program Files\Dukou\evil.dll' }
 Check '写、删、改名、加文件都被拒绝' ($r -notmatch 'WROTE' -and (Test-Path "$Folder\Dukou.dll") -and -not (Test-Path "$Folder\evil.dll") -and (Get-Item "$Folder\Dukou.exe").Length -gt 1000) $r
 
