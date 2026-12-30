@@ -34,7 +34,7 @@ dotnet build -c Release
 # 单元测试，不会动本机防火墙
 dotnet test Dukou.Tests
 
-# 自检：渲染界面截图 preview.png、写 test.txt
+# 自检：把每页画成 preview-*.png，结果写进 test.txt
 Dukou.exe --test
 
 # 输出当前配置/出口/内核版本/规则列表到 status.json
@@ -71,7 +71,7 @@ Dukou.exe --status
 | `rules.json` | 用户添加的应用条目：路径、模式、是否异常退出、有效期 |
 | `settings.json` | 可选配置：候选地区、当前地区、代理地址、轮询间隔、日志上限；另记录暂停到几点（`PauseUntil`）；不存在即全用默认 |
 | `activity.log` | 活动日志（自动轮转，256 KB 转 `.old`） |
-| `status.json` / `test.txt` / `preview.png` | 诊断与自检产物 |
+| `status.json` / `test.txt` / `preview-*.png` | 诊断与自检产物 |
 
 `settings.json` 示例：
 
