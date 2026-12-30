@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 安装和卸载程序。发布时用 -p:Payload=zip路径 把整个渡口装进这一个 EXE；不带的那份随渡口装进去，只管卸载。见 build-setup.ps1。 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Dukou.Setup</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.4.0</Version>
+    <NuGetAudit>false</NuGetAudit>
+    <!-- 它会以管理员身份运行：不理会用户环境变量里指定的 .NET 位置和启动钩子。 -->
+    <AppHostDotNetSearch>Global</AppHostDotNetSearch>
+    <StartupHookSupport>false</StartupHookSupport>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\Dukou.Core\Dukou.Core.csproj" /></ItemGroup>
+  <ItemGroup Condition="'$(Payload)' != ''"><EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" /></ItemGroup>
+</Project>

@@ -1,3 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><AssemblyName>Dukou</AssemblyName><Version>0.4.0</Version><NuGetAudit>false</NuGetAudit><Nullable>disable</Nullable></PropertyGroup></Project>
-
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Dukou</AssemblyName>
+    <StartupObject>Dukou.Program</StartupObject>
+    <Version>0.4.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\dukou.ico</ApplicationIcon>
+    <!-- WFO0003 建议改用 WinForms 的方式设缩放；这里 WinForms 只用来放托盘图标，以清单为准。 -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <NuGetAudit>false</NuGetAudit>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup><Resource Include="Assets\*.ico" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="..\Dukou.Core\Dukou.Core.csproj" /></ItemGroup>
+</Project>

@@ -1,0 +1,76 @@
+name: 安装包
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: 打包
+        shell: pwsh
+        run: ./build-setup.ps1
+      - name: 保存安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: 渡口安装
+          path: out/*.exe
+      - name: 安装、更新、卸载
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          ./tests/install.ps1 -Setup (Get-Item out/*.exe).FullName -App (Resolve-Path out/app).Path
+  watch:
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: 渡口安装
+          path: out
+      - name: 后台看守
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          ./tests/watch.ps1 -Setup (Get-Item out/*.exe).FullName
+  watch-ui:
+    needs: setup
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: 渡口安装
+          path: out
+      - name: 界面和后台看守一起跑
+        shell: pwsh
+        run: |
+          netsh advfirewall set allprofiles state on | Out-Null
+          ./tests/watch-ui.ps1 -Setup (Get-Item out/*.exe).FullName -Shots shots
+      - name: 保存界面截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-watch
+          path: shots/*.png
+          if-no-files-found: ignore
