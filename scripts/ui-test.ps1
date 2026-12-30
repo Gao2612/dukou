@@ -51,7 +51,7 @@ Press '移除'; Until '移除确认框' { Find '取消' } | Out-Null
 $yes = @($window.FindAll($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition $A::NameProperty, '移除')) | Where-Object { $_.Current.AutomationId -eq 'SheetAccept' })[0]
 $yes.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 Until '移除后没有规则' { (Rules).Count -eq 0 -and (Get-Content "$data\rules.json" -Raw).Trim() -eq '[]' } | Out-Null; Step '移除'
-foreach ($page in 'Claude', '活动', '应用') { Press $page; Start-Sleep -Milliseconds 300; Shot $page }; Step '换页'
+foreach ($page in '专用线路', 'Claude', '活动', '应用') { Press $page; Start-Sleep -Milliseconds 300; Shot $page }; Step '换页'
 Press '退出'
 if (-not $p.WaitForExit(10000)) { Shot 'exit'; throw '没有正常退出' }
 if ($p.ExitCode -ne 0) { throw "退出码 $($p.ExitCode)" }; Step '退出'
