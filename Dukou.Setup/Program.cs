@@ -38,7 +38,7 @@ static class Program
         {
             switch (args.FirstOrDefault())
             {
-                case "--apply-install": return Machine.Logged(Machine.Install);
+                case "--apply-install": return Machine.Logged(() => Machine.Install(args.Skip(1).ToArray()));
                 case "--apply-uninstall": return Machine.Logged(() => Machine.Uninstall(args.Contains("--clear-rules")));
                 case "--uninstall": return Uninstall(args.Contains("--clear-rules"));
             }
@@ -51,12 +51,17 @@ static class Program
     {
         bool update = Directory.Exists(Machine.Folder);
         string old = Personal.OldCopy;
+        var list = Personal.WatchedApps(out string names);
         string text = (update ? "把渡口更新到 " : "安装渡口 ") + Machine.Version + "？\n\n位置：" + Machine.Folder
             + (old == null ? "" : "\n\n原来装在这里的旧版程序会删掉，指向它的快捷方式会改到新位置：\n" + old)
+            + (names == "" ? "" : "\n\n后台看守会照这份名单看着规则，被删被改就补回：\n" + names)
             + "\n\n应用列表、设置和已有的限制都保留。接下来会弹一次管理员窗口。";
         if (!quiet && MessageBox.Show(text, "安装渡口", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return SetupCodes.Declined;
         if (!WaitUntilClosed()) return SetupCodes.InUse;
-        int code = Elevate("--apply-install");
+        var plan = list?.Write(DataFiles.Default.Root) ?? [];
+        int code;
+        try { code = Elevate(["--apply-install", .. plan.Skip(1)]); }
+        finally { if (plan.Length > 1) try { File.Delete(plan[1]); } catch (IOException) { } }
         if (code != Codes.Done) return Finish(code, "没有装上：" + SetupCodes.Text(code) + "。" + (code == Codes.Error ? "\n\n详情：" + Machine.ErrorLog : ""));
         var left = Personal.MoveToNewCopy();
         if (!quiet)

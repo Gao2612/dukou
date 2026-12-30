@@ -16,6 +16,22 @@ static class Personal
         return new[] { "Dukou.exe", "Dukou.dll", "Dukou.pdb", "Dukou.deps.json", "Dukou.runtimeconfig.json", "Dukou.Core.dll", "Dukou.Core.pdb" }.Contains(name, StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>还没有看守名单时，按现在的应用列表做一份；已经有名单就返回 null，更新程序不会动它。</summary>
+    public static Plan WatchedApps(out string names)
+    {
+        names = "";
+        if (WatchStore.Open()?.Read() != null) return null;
+        var items = (RuleStore.Load(DataFiles.Default, null, out _) ?? []).Where(x => x.Mode != 0 && !Expiry.Passed(x.ExpiresAt)).ToArray();
+        long pause = Settings.Load(DataFiles.Default, out _).PauseUntil;
+        var written = (Firewall.Read().Rules ?? []).Select(x => x.Application).Where(x => !string.IsNullOrEmpty(x)).ToArray();
+        var plan = new Plan { Clear = pause > 0, PauseUntil = pause };
+        foreach (var item in items)
+            foreach (var file in AppPaths.Family(item.File, written).Where(x => File.Exists(x) && AppPaths.Allowed(x)))
+                if (!plan.Set.Any(x => AppPaths.Same(x.File, file))) plan.Set.Add(new() { File = file, Mode = item.Mode, ExpiresAt = item.ExpiresAt });
+        names = string.Join("\n", items.Take(8).Select(x => "  " + x.Name + "：" + x.ModeName)) + (items.Length > 8 ? "\n  ……共 " + items.Length + " 个" : "");
+        return plan;
+    }
+
     /// <summary>返回旧文件夹里没有动的、不是渡口的文件。</summary>
     public static string[] MoveToNewCopy()
     {

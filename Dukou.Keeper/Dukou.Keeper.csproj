@@ -6,7 +6,7 @@
     <RootNamespace>Dukou.Keeping</RootNamespace>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.5.0</Version>
+    <Version>0.4.0</Version>
     <NuGetAudit>false</NuGetAudit>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AppHostDotNetSearch>Global</AppHostDotNetSearch>

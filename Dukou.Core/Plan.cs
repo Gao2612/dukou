@@ -74,7 +74,8 @@ public class Plan
         }
     }
 
-    bool Valid() => Remove.All(AppPaths.IsKey) && Set.All(e => e?.File != null && e.Mode is 1 or 2 && AppPaths.Allowed(e.File) && File.Exists(e.File));
+    /// <summary>每一项都合规才动手。</summary>
+    public bool Valid() => Remove.All(AppPaths.IsKey) && Set.All(e => e?.File != null && e.Mode is 1 or 2 && AppPaths.Allowed(e.File) && File.Exists(e.File));
 
     /// <summary>paused：暂停中的改动只记进名单，恢复时才写规则。</summary>
     int Carry(object policy, Func<object> create, bool paused)

@@ -36,9 +36,24 @@ static class Machine
     }
 
     /// <summary>先完整解到旁边，再用改名换上去：中途失败时，原来的那份原样还在。</summary>
-    public static int Install()
+    /// <param name="args">第一次装看守时带上名单：计划文件和它的 SHA-256。</param>
+    public static int Install(string[] args)
     {
         if (!IsAdministrator) return SetupCodes.NotAdministrator;
+        var list = new WatchList();
+        if (args.Length == 2)
+        {
+            if (Plan.Read(args[0], args[1]) is not { } plan || !plan.Valid()) return Codes.PlanChanged;
+            list = list.With(plan);
+        }
+        // 看守正在跑时文件换不掉，先停下；没装成就让原来的接着跑。
+        WatchTask.Unregister();
+        try { return Replace(list); }
+        finally { if (WatchStore.Open() != null && File.Exists(WatchTask.Program)) WatchTask.Register(); }
+    }
+
+    static int Replace(WatchList first)
+    {
         string fresh = Folder + ".new", old = Folder + ".old";
         // 上次换到一半断电：旧的那份改了名，新的还没换上。
         if (!Directory.Exists(Folder) && Directory.Exists(old)) Directory.Move(old, Folder);
@@ -59,6 +74,8 @@ static class Machine
         {
             Directory.Move(fresh, Folder);
             Register();
+            var store = WatchStore.Create();
+            using (store.Lock()) if (store.Read() == null) store.Write(first);
         }
         catch
         {
@@ -109,6 +126,8 @@ static class Machine
     public static int Uninstall(bool clearRules)
     {
         if (!IsAdministrator) return SetupCodes.NotAdministrator;
+        WatchTask.Unregister();
+        WatchStore.Delete();
         if (clearRules)
         {
             var policy = Firewall.Policy();
