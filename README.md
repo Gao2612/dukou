@@ -37,10 +37,13 @@ Windows 桌面小工具：给指定应用加一层「出口约束」，让它只
 前置：.NET SDK（10.x 或以上，目标框架 `net10.0-windows`）、.NET 10 Desktop Runtime。
 
 ```bash
-# 编译（Release）
+# 编译（Release），产物在 Dukou/bin/Release/net10.0-windows
 dotnet build -c Release
 
-# 自检：渲染界面截图 preview.png、写 test.txt、校验判定逻辑
+# 单元测试，不会动本机防火墙
+dotnet test Dukou.Tests
+
+# 自检：渲染界面截图 preview.png、写 test.txt
 Dukou.exe --test
 
 # 输出当前配置/出口/内核版本/规则列表到 status.json
@@ -51,13 +54,22 @@ Dukou.exe --status
 
 | 参数 | 作用 |
 | --- | --- |
-| `--rule <exe路径> <0\|1\|2>` | 写入/更新/删除该应用的规则（供提权子进程调用） |
+| `--plan <计划文件> <SHA-256>` | 界面提权时用：核对内容后一次办完写入和删除 |
+| `--rule <exe路径> <0\|1\|2>` | 写入/更新/删除这一个路径的规则，给脚本用 |
 | `--pauseall` | 删除全部 `Dukou-*` 规则（暂停） |
-| `--restoreall` | 按 `rules.json` 重写全部规则（恢复） |
+| `--restoreall` | 按当前账号的 `rules.json` 重写全部规则（恢复）；找不到列表返回 14 |
 | `--status` | 把状态写成 JSON |
-| `--test` | 离屏渲染界面并跑判定自检 |
+| `--test` | 在本机走一遍只读检查，并把界面画成图片 |
 
 > 写防火墙规则与暂停/恢复需要管理员权限，程序以 `runas` 拉起自身完成。
+
+## 代码结构
+
+| 位置 | 内容 |
+| --- | --- |
+| `Dukou.Core/` | 全部判断和规则读写，不依赖界面。`Guard.cs` 是状态和操作的入口，`Firewall.cs` 读写规则，`Plan.cs` 是交给提权进程的计划，`AppPaths.cs` 管路径和同一应用的多个版本 |
+| `Dukou/` | WPF 界面、托盘、命令行入口（`Program.cs`）和系统接口（`WindowsHost.cs`） |
+| `Dukou.Tests/` | 单元测试；真实防火墙的几项只在自动构建里跑 |
 
 ## 数据与配置
 
@@ -88,6 +100,8 @@ Dukou.exe --status
 - 规则名 `Dukou-<全路径 SHA256 前 24 位>`，按应用路径唯一；改模式只更新同一条规则，点「应用规则」会把被停用或改动过的规则一并改回来。
 - 拒绝系统目录、UNC 路径、代理内核与 shell 类程序；`.lnk` 解析后拒绝浏览器/通用启动器。
 - 规则写在系统防火墙里，程序退出后依然生效（fail-closed）。
+- Windows 防火墙不拦本机回环地址，所以「阻止出站」的应用仍可能经本机代理联网。
+- 渡口装在 `%LOCALAPPDATA%` 时，同一账号下的其他程序也能改它的文件，再借管理员确认提权。介意的话，把它放到 `Program Files` 下再用。
 - 措辞保守：「限制直连」只做启动前与周期检查，不保证应用实际走哪条线路。
 
 ## 文档
