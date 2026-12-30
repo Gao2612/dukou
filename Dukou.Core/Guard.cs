@@ -168,6 +168,7 @@ public sealed class Guard
         }
         item.Mode = mode;
         item.ExitOnFault = mode == 1 && exitOnFault;
+        if (mode != 1) item.UseEntry = false;
         item.ExpiresAt = mode == 0 ? 0 : expiresAt;
         expiryAsked.Remove(item);
         Faults.Reset();
@@ -243,7 +244,7 @@ public sealed class Guard
 
     void Release(AppRule item)
     {
-        item.Mode = 0; item.ExitOnFault = false; item.ExpiresAt = 0;
+        item.Mode = 0; item.ExitOnFault = item.UseEntry = false; item.ExpiresAt = 0;
         expiryAsked.Remove(item);
     }
 

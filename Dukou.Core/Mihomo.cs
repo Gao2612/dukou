@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Dukou;
 
 /// <summary>通过命名管道访问 Clash Verge / Mihomo 的控制接口。</summary>
-public sealed class Mihomo : IDisposable
+public sealed class Mihomo : IClash, IDisposable
 {
     public const string Unavailable = "控制接口不可用";
     readonly HttpClient http;
@@ -43,6 +43,29 @@ public sealed class Mihomo : IDisposable
     }
 
     public async Task<string> Version() => "Mihomo " + (await http.GetFromJsonAsync<JsonElement>("version")).GetProperty("version").GetString();
+
+    public async Task<ClashView> Look()
+    {
+        var mode = (await http.GetFromJsonAsync<JsonElement>("configs")).GetProperty("mode").GetString();
+        var groups = new Dictionary<string, ProxyGroup>();
+        foreach (var p in (await http.GetFromJsonAsync<JsonElement>("proxies")).GetProperty("proxies").EnumerateObject())
+            if (p.Value.TryGetProperty("all", out var all) && all.ValueKind == JsonValueKind.Array)
+                groups[p.Name] = new(p.Value.TryGetProperty("now", out var now) ? now.GetString() : "", all.EnumerateArray().Select(x => x.GetString()).ToArray());
+        int? listed = (await http.GetFromJsonAsync<JsonElement>("providers/rules")).GetProperty("providers").TryGetProperty(EntryScript.AppList, out var list) ? list.GetProperty("ruleCount").GetInt32() : null;
+        var connections = new List<Connection>();
+        if ((await http.GetFromJsonAsync<JsonElement>("connections")).GetProperty("connections") is { ValueKind: JsonValueKind.Array } open)
+            foreach (var c in open.EnumerateArray())
+            {
+                var about = c.GetProperty("metadata");
+                string Text(string name) => about.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
+                connections.Add(new(c.GetProperty("id").GetString(), Text("processPath"), Text("inboundName"), c.GetProperty("chains").EnumerateArray().Select(x => x.GetString()).ToArray()));
+            }
+        return new(mode, groups, listed, [.. connections]);
+    }
+
+    public async Task Choose(string group, string option) => (await http.PutAsJsonAsync("proxies/" + Uri.EscapeDataString(group), new { name = option })).EnsureSuccessStatusCode();
+    public async Task ReloadList() => (await http.PutAsync("providers/rules/" + Uri.EscapeDataString(EntryScript.AppList), null)).EnsureSuccessStatusCode();
+    public async Task Disconnect(string id) => await http.DeleteAsync("connections/" + Uri.EscapeDataString(id));
 
     public void Dispose() => http.Dispose();
 }
