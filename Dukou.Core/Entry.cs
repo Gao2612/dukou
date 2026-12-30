@@ -94,7 +94,7 @@ public sealed class Entry(DataFiles files, Func<Settings, bool, Task<RegionResul
         string[] programs = Wanted(items, targets, settings.Paused);
         bool? written = WriteList(programs);
         string region = settings.ActiveRegion, name = settings.ActiveName, group = EntryScript.GroupOf(region);
-        if (clash == null) return Set(new(EntryState.NoCore, "Clash 没在运行", "走专用线路的应用现在连不上网，不会改走别处。"));
+        if (clash == null) return Set(new(EntryState.NoCore, "Clash 没在运行", users.Length == 0 ? "打开 Clash Verge 后，照下面三步接上。" : "走专用线路的应用现在连不上网，不会改走别处。"));
 
         var view = await clash.Look();
         if (view.Listed == null || !view.Groups.ContainsKey(EntryScript.Gate) || !view.Groups.ContainsKey(EntryScript.Trial))
