@@ -9,9 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: windows-11-arm, rid: win-arm64}
-          - {os: windows-2025, rid: win-x64}
+        os: [windows-11-arm, windows-2025]
+        part: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -19,6 +18,6 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-dotnet@v4
         with: {dotnet-version: 10.0.x}
-      - run: dotnet publish guard-event-test/probe -c Release -r ${{ matrix.rid }} -o out
+      - run: dotnet publish guard-event-test/probe -c Release -r ${{ matrix.os == 'windows-11-arm' && 'win-arm64' || 'win-x64' }} -o out
       - shell: pwsh
-        run: ./guard-event-test/run.ps1 -Exe (Resolve-Path out/GuardProbe.exe)
+        run: ./guard-event-test/run.ps1 -Exe (Resolve-Path out/GuardProbe.exe) -Part ${{ matrix.part }}

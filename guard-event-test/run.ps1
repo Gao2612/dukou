@@ -1,5 +1,5 @@
 # Throwaway test. Changes the firewall of the machine it runs on: only for a disposable runner.
-param([string]$Exe)
+param([string]$Exe,[int]$Part)
 $ErrorActionPreference='Continue'
 if(-not $env:GITHUB_ACTIONS){throw 'only for a GitHub runner'}
 $ch='Microsoft-Windows-Windows Firewall With Advanced Security/Firewall'
@@ -18,7 +18,7 @@ function Get-Rule($k){try{$pol.Rules.Item($k)}catch{$null}}
 function Good($k){$r=Get-Rule $k;$r -and $r.Enabled -and $r.Action -eq 0 -and $r.RemoteAddresses -like '*126.255.255.255*'}
 function LastId{$e=Get-WinEvent -LogName $ch -MaxEvents 1 -EA SilentlyContinue;if($e){$e.RecordId}else{0}}
 function NewEvents($after){Get-WinEvent -FilterXPath "*[System[EventRecordID>$after]]" -LogName $ch -Oldest -EA SilentlyContinue}
-function Data($e,$n){([xml]$e.ToXml()).Event.EventData.Data|?{$_.Name -eq $n}|%{$_.'#text'}}
+function EvData($e,$n){([xml]$e.ToXml()).Event.EventData.Data|?{$_.Name -eq $n}|%{$_.'#text'}}
 function GuardLines{if(Test-Path "$dir\guard.log"){@(Get-Content "$dir\guard.log")}else{@()}}
 function WaitGood($k,$ms){$sw=[Diagnostics.Stopwatch]::StartNew();while($sw.ElapsedMilliseconds -lt $ms){if(Good $k){return $sw.ElapsedMilliseconds};Start-Sleep -Milliseconds 10};-1}
 
@@ -47,7 +47,7 @@ foreach($n in $ops.Keys){
  Start-Sleep -Milliseconds 700; $b=LastId; & $ops[$n]; Start-Sleep -Milliseconds 1200
  $ev=@(NewEvents $b)
  foreach($e in $ev){$ids[[int]$e.Id]=1}
- Say ("{0,-20} -> {1}" -f $n,(($ev|%{"$($_.Id) rule='$(Data $_ 'RuleName')' by='$(Data $_ 'ModifyingApplication')'"}) -join ' | '))
+ Say ("{0,-20} -> {1}" -f $n,(($ev|%{"$($_.Id) rule='$(EvData $_ 'RuleName')' by='$(EvData $_ 'ModifyingApplication')'"}) -join ' | '))
 }
 if(Get-Rule $k){$pol.Rules.Remove($k)}
 Say "ids seen: $(($ids.Keys|sort) -join ',')"
@@ -66,10 +66,11 @@ function Register($name,$xpath,$policy,[switch]$minute){
 }
 function Drop($name){Unregister-ScheduledTask -TaskName $name -Confirm:$false -EA SilentlyContinue}
 function Stats($v){$g=@($v|?{$_ -ge 0}|sort);if(!$g){return 'none came back'};"n=$($g.Count) missed=$(@($v|?{$_ -lt 0}).Count) min=$($g[0]) median=$($g[[int][math]::Floor(($g.Count-1)/2)]) max=$($g[-1]) ms"}
+Set-ItemProperty $reg $k $target; & $guard guard warm
 $idx='*[System[('+(($ids.Keys|sort|%{"EventID=$_"}) -join ' or ')+')]]'
 
+if($Part -eq 1){
 Head 'guard by itself, five runs, nothing to repair'
-Set-ItemProperty $reg $k $target; & $guard guard warm
 1..5|%{& $guard guard idle}; GuardLines|select -Last 6|%{Say $_}
 
 Head 'B1. event trigger, refill time (from the call returning to the rule being back)'
@@ -89,6 +90,8 @@ $c=(GuardLines).Count; Start-Sleep 20; Say "runs: $((GuardLines).Count-$c)"
 Head 'B1c. unrelated rule changes wake it too'
 $c=(GuardLines).Count; 1..3|%{New-NetFirewallRule -DisplayName "Other$_" -Direction Inbound -Action Block|Out-Null;Start-Sleep 2}; Say "3 unrelated adds -> $((GuardLines).Count-$c) guard runs"
 
+}
+if($Part -eq 2){
 foreach($p in 'IgnoreNew','Queue','Parallel'){
  Head "B2. ten rules deleted in a row, policy $p"
  Drop 'GT1'; foreach($i in 1..10){Set-ItemProperty $reg (Key $i) $target}; & $guard guard manual; Start-Sleep 1
@@ -104,6 +107,8 @@ foreach($p in 'IgnoreNew','Queue','Parallel'){
 }
 Drop 'GT1'; foreach($i in 2..10){Remove-ItemProperty $reg (Key $i);if(Get-Rule (Key $i)){$pol.Rules.Remove((Key $i))}}
 
+}
+if($Part -eq 3){
 Head 'B3. filter that skips changes made by the guard itself'
 Register 'GT3' ($idx+" and *[EventData[Data[@Name='ModifyingApplication']!='$guard']]") 'Queue'; Start-Sleep 3
 $v=@();$runs=@();foreach($i in 1..6){if(-not (Good $k)){& $guard guard manual;Start-Sleep 1};$c=(GuardLines).Count;$pol.Rules.Remove($k);$v+=WaitGood $k 15000;Start-Sleep 2;$runs+=(GuardLines).Count-$c}
@@ -123,6 +128,8 @@ $c=(GuardLines).Count; Register 'GT5' $null 'Queue' -minute; Start-Sleep 20
 $v=@();foreach($i in 1..3){$pol.Rules.Remove($k);$v+=WaitGood $k 90000;Start-Sleep 7}; Say "$(Stats $v)"; GuardLines|select -Skip $c|%{Say $_}
 Drop 'GT5'
 
+}
+if($Part -eq 4){
 Head 'C. does a real connection slip through'
 Copy-Item -Recurse -Force "$dir\bin" "$dir\t2"; Copy-Item "$dir\bin\GuardProbe.exe" "$dir\t2\GuardProbe.exe" -Force
 $app="$dir\t2\GuardProbe.exe"; $ip='1.1.1.1'
@@ -153,5 +160,6 @@ netsh advfirewall reset | Out-Null; $w=WaitGood $k2 20000; Say "rule back after 
 Say "events: $((NewEvents $b|group Id|%{"$($_.Name)x$($_.Count)"}) -join ', ')"
 $c=(GuardLines).Count; Start-Sleep 10; Say "guard runs in the next 10 s: $((GuardLines).Count-$c)"
 Drop 'GT7'
+}
 if(Test-Path "$dir\error.log"){Head 'errors';Get-Content "$dir\error.log"|select -First 20}
 exit 0
