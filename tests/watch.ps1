@@ -5,7 +5,7 @@ $fw = New-Object -ComObject HNetCfg.FwPolicy2
 $key = 'HKLM:\SOFTWARE\Dukou'
 function List { (Get-ItemProperty $key).List | ConvertFrom-Json }
 function Status { $s = (Get-ItemProperty $key -ErrorAction SilentlyContinue).Status; if ($s) { $s | ConvertFrom-Json } }
-function Ours($file) { @($fw.Rules | Where-Object { $_.Name -like 'Dukou-*' -and (-not $file -or $_.ApplicationName -eq $file) }) }
+function Ours($file) { , @($fw.Rules | Where-Object { $_.Name -like 'Dukou-*' -and (-not $file -or $_.ApplicationName -eq $file) }) }
 function Good($file) { $r = Ours $file; $r.Count -eq 1 -and $r[0].Enabled -and $r[0].Action -eq 0 -and $r[0].RemoteAddresses -like '*126.255.255.255*' }
 # 等到条件成立，返回毫秒；超时返回 -1。
 function Until([scriptblock]$Ok, [int]$Seconds) { $w = [Diagnostics.Stopwatch]::StartNew(); while ($w.Elapsed.TotalSeconds -lt $Seconds) { if (& $Ok) { return $w.ElapsedMilliseconds }; Start-Sleep -Milliseconds 20 }; -1 }
